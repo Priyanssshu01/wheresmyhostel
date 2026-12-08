@@ -1,20 +1,34 @@
 import React, { useState } from 'react';
 import {
   Building2,
+  Camera,
   Edit3,
   FileCheck2,
   FileText,
+  Image as ImageIcon,
   Lock,
   Plus,
   Star,
   Trash2,
   Upload,
   Users,
-  Image as ImageIcon,
+  Zap,
 } from 'lucide-react';
-import { setCloudRecord } from '../services/firebase';
-import { ALL_FACILITIES, SHARING_TYPES } from '../data/mockData';
+import {
+  ALL_FACILITIES,
+  ELECTRICITY_BILLING_MODES,
+  MESS_PLAN_TYPES,
+  SECONDARY_ID_TYPES,
+  SHARING_TYPES,
+} from '../data/mockData';
+import {
+  cloudHostelAction,
+  cloudInteractionAction,
+  cloudKycAction,
+} from '../services/cloudflareSync';
+import { readAndCompressImageFile, readPdfFile } from '../utils/fileHelpers';
 import { assetUrl, formatINR, getOccupancyStats } from '../utils/formatters';
+import { VerificationBadge } from '../components/common/Badge';
 import EmptyState from '../components/common/EmptyState';
 
 const PRESET_PHOTOS = [
@@ -23,6 +37,42 @@ const PRESET_PHOTOS = [
   { label: 'Co-Living Study Lounge', path: 'images/hostel-study-lounge.jpg' },
   { label: 'Girls Hostel Suite', path: 'images/hostel-girls-residency.jpg' },
 ];
+
+const BLANK_HOSTEL_FORM = {
+  name: '',
+  type: 'Boys',
+  state: '',
+  district: '',
+  city: '',
+  address: '',
+  mapsUrl: 'https://maps.google.com',
+  nearbyCollege: '',
+  distanceKm: 0.5,
+  totalSeats: 40,
+  availableSeats: 10,
+  monthlyRent: 8500,
+  securityDeposit: 8500,
+  messPlanType: MESS_PLAN_TYPES[0],
+  foodCharges: 2800,
+  mealType: 'Veg & Non-Veg Options',
+  electricityBilling: ELECTRICITY_BILLING_MODES[0],
+  electricityUnitRate: 8,
+  electricityFixedCharge: 0,
+  curfew: '10:30 PM',
+  videoTourAvailable: true,
+  sharingTypes: ['Double', 'Triple'],
+  facilities: ['Wi-Fi', 'Food', 'CCTV', 'RO Water', '24×7 Security'],
+  rules: 'Gate closes at 10:30 PM. Visitors in reception area only.',
+  description: '',
+  photoUrl: 'images/hostel-double-room.jpg',
+};
+
+function maskIdNumber(raw) {
+  const clean = String(raw || '').trim();
+  if (!clean) return 'XXXX-0000';
+  if (clean.length <= 4) return clean;
+  return `XXXX-XXXX-${clean.slice(-4).toUpperCase()}`;
+}
 
 export default function OwnerDashboardView({
   currentUser,
@@ -35,47 +85,28 @@ export default function OwnerDashboardView({
   reviews,
   showToast,
   onOpenAuth,
+  isCloudSync,
 }) {
   const [tab, setTab] = useState('listings');
   const [editingHostelId, setEditingHostelId] = useState(null);
   const [customReplies, setCustomReplies] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState(BLANK_HOSTEL_FORM);
 
-  const blankHostelForm = {
-    name: '',
-    type: 'Boys',
-    state: '',
-    district: '',
-    city: '',
-    address: '',
-    mapsUrl: 'https://maps.google.com',
-    nearbyCollege: '',
-    distanceKm: 0.5,
-    totalSeats: 40,
-    availableSeats: 10,
-    monthlyRent: 8500,
-    securityDeposit: 8500,
-    foodCharges: 2800,
-    mealType: 'Veg & Non-Veg Options',
-    curfew: '10:30 PM',
-    videoTourAvailable: true,
-    sharingTypes: ['Double', 'Triple'],
-    facilities: ['Wi-Fi', 'Food', 'CCTV', 'RO Water', '24×7 Security'],
-    rules: 'Gate closes at 10:30 PM. Visitors in reception area only.',
-    description: '',
-    photoUrl: 'images/hostel-double-room.jpg',
-  };
-  const [form, setForm] = useState(blankHostelForm);
-
-  const [docForm, setDocForm] = useState({
-    idProofType: currentUser?.documents?.idProofType || 'Aadhaar Card',
+  const [docForm, setDocForm] = useState(() => ({
+    ownerPhotoName: currentUser?.documents?.ownerPhotoName || '',
+    ownerPhotoDataUrl: currentUser?.documents?.ownerPhotoDataUrl || '',
+    residencePdfName: currentUser?.documents?.residencePdfName || '',
+    residencePdfDataUrl: currentUser?.documents?.residencePdfDataUrl || '',
+    idProofType: currentUser?.documents?.idProofType || SECONDARY_ID_TYPES[0],
     idProofNumber: currentUser?.documents?.idProofNumber || '',
-    idFileName: currentUser?.documents?.idFileName || '',
-    panNumber: currentUser?.documents?.panNumber || '',
-    panFileName: currentUser?.documents?.panFileName || '',
-    isManager: currentUser?.isManager || false,
+    idPdfName: currentUser?.documents?.idPdfName || '',
+    idPdfDataUrl: currentUser?.documents?.idPdfDataUrl || '',
+    isManager: Boolean(currentUser?.isManager),
     managerAuthFileName: currentUser?.documents?.managerAuthFileName || '',
-    consentGiven: currentUser?.documents?.consentGiven || false,
-  });
+    managerAuthDataUrl: currentUser?.documents?.managerAuthDataUrl || '',
+    consentGiven: Boolean(currentUser?.documents?.consentGiven),
+  }));
 
   if (!currentUser || currentUser.role !== 'owner') {
     return (
@@ -83,7 +114,7 @@ export default function OwnerDashboardView({
         <EmptyState
           icon={Building2}
           title="Hostel & PG Owner Portal"
-          description="Sign in or register as a Hostel Owner to verify your property documents, manage live seat availability, and receive student enquiries."
+          description="Sign in or register as a Hostel Owner to verify your Residence Certificate and Government ID PDF, manage live seat availability, and receive student enquiries."
           actionLabel="Owner Login / Register"
           onAction={onOpenAuth}
         />
@@ -95,22 +126,20 @@ export default function OwnerDashboardView({
   const ownerEnquiries = enquiries.filter((e) => e.ownerId === currentUser.id);
   const ownerHostelIds = new Set(ownerHostels.map((h) => h.id));
   const ownerReviews = reviews.filter((r) => ownerHostelIds.has(r.hostelId));
+  const isOwnerApproved =
+    currentUser.verificationStatus === 'Verified' ||
+    currentUser.verificationStatus === 'Temporary Verified';
 
-  const handlePhotoUpload = (e) => {
+  const handlePhotoUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      showToast('Please select an image under 2 MB.', 'error');
-      return;
+    try {
+      const { dataUrl } = await readAndCompressImageFile(file, 960);
+      setForm((prev) => ({ ...prev, photoUrl: dataUrl }));
+      showToast('Room photo compressed and attached!');
+    } catch (err) {
+      showToast(err.message || 'Could not process image.', 'error');
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setForm((prev) => ({ ...prev, photoUrl: reader.result }));
-        showToast('Room photo uploaded!');
-      }
-    };
-    reader.readAsDataURL(file);
   };
 
   const handleSaveHostel = async (e) => {
@@ -120,124 +149,251 @@ export default function OwnerDashboardView({
       return;
     }
 
-    const isOwnerVerified = currentUser.verificationStatus === 'Verified';
+    const existing = editingHostelId ? hostels.find((h) => h.id === editingHostelId) : null;
+    const isRoomOnly = form.messPlanType === 'Room Only (No Food)';
     const hostelData = {
       id: editingHostelId || `h-${Date.now()}`,
-      isDemo: false,
       ownerId: currentUser.id,
       ownerName: currentUser.name,
       phone: currentUser.phone,
       whatsapp: String(currentUser.whatsapp || currentUser.phone).replace(/\D/g, ''),
       email: currentUser.email,
-      name: form.name,
+      name: form.name.trim(),
       type: form.type,
-      state: form.state,
-      district: form.district,
-      city: form.city,
-      address: form.address,
-      mapsUrl: form.mapsUrl,
-      coords: { x: 50, y: 48 },
-      nearbyCollege: form.nearbyCollege,
+      state: form.state.trim(),
+      district: form.district.trim(),
+      city: form.city.trim(),
+      address: form.address.trim(),
+      mapsUrl: form.mapsUrl.trim(),
+      coords: existing?.coords || { x: 50, y: 48 },
+      nearbyCollege: form.nearbyCollege.trim(),
       distanceKm: Number(form.distanceKm),
       totalSeats: Number(form.totalSeats),
       availableSeats: Number(form.availableSeats),
       monthlyRent: Number(form.monthlyRent),
       securityDeposit: Number(form.securityDeposit),
-      foodCharges: Number(form.foodCharges),
-      mealType: form.mealType,
+      messPlanType: form.messPlanType,
+      foodCharges: isRoomOnly ? 0 : Number(form.foodCharges) || 0,
+      mealType: isRoomOnly ? 'No In-House Mess' : form.mealType,
+      electricityBilling: form.electricityBilling,
+      electricityUnitRate:
+        form.electricityBilling === 'Separate Sub-Meter (Actual Units)'
+          ? Number(form.electricityUnitRate) || 0
+          : 0,
+      electricityFixedCharge:
+        form.electricityBilling === 'Fixed Monthly Charge (Extra)'
+          ? Number(form.electricityFixedCharge) || 0
+          : 0,
       curfew: form.curfew,
       videoTourAvailable: Boolean(form.videoTourAvailable),
       sharingTypes: form.sharingTypes,
       facilities: form.facilities,
       rules: form.rules,
       description: form.description,
-      verificationStatus: isOwnerVerified ? 'Verified' : 'Pending',
-      adminRejectionReason: '',
-      rating: 5.0,
-      reviewCount: 0,
+      verificationStatus: isOwnerApproved ? 'Verified' : existing?.verificationStatus || 'Pending',
+      adminRejectionReason: existing?.adminRejectionReason || '',
+      rating: existing?.rating ?? 5.0,
+      reviewCount: existing?.reviewCount ?? 0,
       photos: [form.photoUrl || 'images/hostel-double-room.jpg'],
+      createdAt: existing?.createdAt || new Date().toISOString().split('T')[0],
     };
 
-    if (editingHostelId) {
-      setHostels((prev) =>
-        prev.map((h) => (h.id === editingHostelId ? { ...h, ...hostelData } : h))
-      );
-      showToast('Hostel listing updated successfully!');
-    } else {
-      setHostels((prev) => [hostelData, ...prev]);
-      showToast(
-        isOwnerVerified
-          ? 'New Verified Hostel published live!'
-          : 'Hostel saved! Complete Document Verification to publish publicly.'
-      );
+    setSaving(true);
+    try {
+      if (isCloudSync) {
+        await cloudHostelAction({ action: 'upsert', hostel: hostelData });
+      }
+
+      if (editingHostelId) {
+        setHostels((prev) =>
+          prev.map((h) => (h.id === editingHostelId ? { ...h, ...hostelData } : h))
+        );
+        showToast('Hostel listing updated successfully!');
+      } else {
+        setHostels((prev) => [hostelData, ...prev]);
+        showToast(
+          isOwnerApproved
+            ? 'New Verified Hostel published live!'
+            : 'Hostel saved! Complete Document Verification to publish publicly.'
+        );
+      }
+
+      setEditingHostelId(null);
+      setForm(BLANK_HOSTEL_FORM);
+      setTab('listings');
+    } catch (err) {
+      showToast(err.message || 'Failed to save hostel listing.', 'error');
+    } finally {
+      setSaving(false);
     }
-
-    await setCloudRecord('hostels', hostelData.id, hostelData);
-
-    setEditingHostelId(null);
-    setForm(blankHostelForm);
-    setTab('listings');
   };
 
-  const handleQuickSeatUpdate = (hostelId, deltaAvailable) => {
+  const handleQuickSeatUpdate = async (hostelId, deltaAvailable) => {
+    const target = hostels.find((h) => h.id === hostelId);
+    if (!target) return;
+    const nextAvail = Math.min(target.totalSeats, Math.max(0, target.availableSeats + deltaAvailable));
+
     setHostels((prev) =>
-      prev.map((h) => {
-        if (h.id !== hostelId) return h;
-        const nextAvail = Math.min(h.totalSeats, Math.max(0, h.availableSeats + deltaAvailable));
-        return { ...h, availableSeats: nextAvail };
-      })
+      prev.map((h) => (h.id === hostelId ? { ...h, availableSeats: nextAvail } : h))
     );
+
+    if (isCloudSync) {
+      try {
+        await cloudHostelAction({ action: 'update-seats', hostelId, availableSeats: nextAvail });
+      } catch (err) {
+        showToast(err.message || 'Failed to sync seat update.', 'error');
+        return;
+      }
+    }
     showToast('Live seat availability updated!');
   };
 
-  const handleMarkFull = (hostelId) => {
+  const handleMarkFull = async (hostelId) => {
     setHostels((prev) =>
       prev.map((h) => (h.id === hostelId ? { ...h, availableSeats: 0 } : h))
     );
+    if (isCloudSync) {
+      try {
+        await cloudHostelAction({ action: 'update-seats', hostelId, availableSeats: 0 });
+      } catch (err) {
+        showToast(err.message || 'Failed to mark hostel full.', 'error');
+        return;
+      }
+    }
     showToast('Hostel marked as FULL (0 vacant beds).');
   };
 
-  const handleDeleteHostel = (hostelId) => {
+  const handleDeleteHostel = async (hostelId) => {
+    if (isCloudSync) {
+      try {
+        await cloudHostelAction({ action: 'delete', hostelId });
+      } catch (err) {
+        showToast(err.message || 'Failed to delete listing.', 'error');
+        return;
+      }
+    }
     setHostels((prev) => prev.filter((h) => h.id !== hostelId));
     showToast('Hostel listing removed.');
   };
 
-  const handleDocSubmit = (e) => {
+  const handleKycPhotoChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const { name, dataUrl } = await readAndCompressImageFile(file, 720);
+      setDocForm((prev) => ({ ...prev, ownerPhotoName: name, ownerPhotoDataUrl: dataUrl }));
+      showToast('Owner photo attached!');
+    } catch (err) {
+      showToast(err.message || 'Invalid photo file.', 'error');
+    }
+  };
+
+  const handleKycPdfChange = async (e, nameField, dataField, label) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const { name, dataUrl } = await readPdfFile(file, 800);
+      setDocForm((prev) => ({ ...prev, [nameField]: name, [dataField]: dataUrl }));
+      showToast(`${label} PDF attached!`);
+    } catch (err) {
+      showToast(err.message || 'Please upload a valid PDF under 800 KB.', 'error');
+    }
+  };
+
+  const handleDocSubmit = async (e) => {
     e.preventDefault();
     if (!docForm.consentGiven) {
-      showToast('Please provide consent for secure identity & PAN verification.', 'error');
+      showToast('Please provide consent for secure KYC document verification.', 'error');
       return;
     }
-    if (!docForm.idFileName || !docForm.panFileName) {
-      showToast('Please upload both Government Identity Proof and PAN Card.', 'error');
+    if (!docForm.ownerPhotoDataUrl || !docForm.residencePdfDataUrl) {
+      showToast(
+        'Stage 1 requires both your Owner Photo and Residence Certificate in PDF format.',
+        'error'
+      );
       return;
     }
-    if (docForm.isManager && !docForm.managerAuthFileName) {
-      showToast('Managers must upload an Owner Authorization Letter.', 'error');
+    if (docForm.isManager && !docForm.managerAuthDataUrl) {
+      showToast('Managers must upload an Owner Authorization Letter in PDF format.', 'error');
       return;
     }
 
-    const updatedOwner = {
-      ...currentUser,
-      isManager: docForm.isManager,
-      verificationStatus: 'Pending',
-      adminFeedback: '',
-      documents: {
-        idProofType: docForm.idProofType,
-        idProofNumber: docForm.idProofNumber
-          ? `XXXX-XXXX-${docForm.idProofNumber.slice(-4)}`
-          : 'XXXX-XXXX-0000',
-        idFileName: docForm.idFileName,
-        panNumber: docForm.panNumber ? docForm.panNumber.toUpperCase() : 'XXXXX0000X',
-        panFileName: docForm.panFileName,
-        managerAuthFileName: docForm.isManager ? docForm.managerAuthFileName : '',
-        consentGiven: true,
-        submittedAt: new Date().toISOString().split('T')[0],
-      },
+    const documents = {
+      ownerPhotoName: docForm.ownerPhotoName,
+      ownerPhotoDataUrl: docForm.ownerPhotoDataUrl,
+      residencePdfName: docForm.residencePdfName,
+      residencePdfDataUrl: docForm.residencePdfDataUrl,
+      idProofType: docForm.idProofType,
+      idProofNumber: docForm.idProofNumber ? maskIdNumber(docForm.idProofNumber) : '',
+      idPdfName: docForm.idPdfName,
+      idPdfDataUrl: docForm.idPdfDataUrl,
+      managerAuthFileName: docForm.isManager ? docForm.managerAuthFileName : '',
+      managerAuthDataUrl: docForm.isManager ? docForm.managerAuthDataUrl : '',
+      consentGiven: true,
+      submittedAt: new Date().toISOString().split('T')[0],
     };
-    setCurrentUser(updatedOwner);
-    setUsers((prev) => prev.map((u) => (u.id === currentUser.id ? updatedOwner : u)));
-    showToast('Government ID & PAN Card submitted securely! Status: Pending Admin Review.');
+
+    setSaving(true);
+    try {
+      let updatedOwner;
+      if (isCloudSync) {
+        const res = await cloudKycAction({
+          action: 'submit',
+          userId: currentUser.id,
+          isManager: docForm.isManager,
+          documents,
+        });
+        updatedOwner = res.user;
+      } else {
+        updatedOwner = {
+          ...currentUser,
+          isManager: docForm.isManager,
+          verificationStatus: 'Pending',
+          adminFeedback: '',
+          documents,
+        };
+      }
+
+      setCurrentUser(updatedOwner);
+      setUsers((prev) => {
+        const exists = prev.some((u) => u.id === updatedOwner.id);
+        return exists
+          ? prev.map((u) => (u.id === updatedOwner.id ? updatedOwner : u))
+          : [updatedOwner, ...prev];
+      });
+      showToast(
+        docForm.idPdfDataUrl
+          ? 'Residence Certificate & Government ID PDF submitted! Status: Pending Admin Review.'
+          : 'Residence Certificate (Photo + PDF) submitted for Temporary Verification review.'
+      );
+    } catch (err) {
+      showToast(err.message || 'Could not submit KYC documents.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleEnquiryAction = async (enqId, status, defaultReply) => {
+    const ownerReply = customReplies[enqId] || defaultReply;
+    if (isCloudSync) {
+      try {
+        await cloudInteractionAction({
+          type: 'enquiry-reply',
+          enquiryId: enqId,
+          status,
+          ownerReply,
+        });
+      } catch (err) {
+        showToast(err.message || 'Failed to update enquiry status.', 'error');
+        return;
+      }
+    }
+    setEnquiries((prev) =>
+      prev.map((item) => (item.id === enqId ? { ...item, status, ownerReply } : item))
+    );
+    showToast(
+      status === 'Approved' ? 'Student seat request approved!' : 'Request marked declined.'
+    );
   };
 
   return (
@@ -247,37 +403,31 @@ export default function OwnerDashboardView({
         className={`rounded-3xl p-5 sm:p-6 border flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-soft ${
           currentUser.verificationStatus === 'Verified'
             ? 'bg-emerald-50 border-emerald-200'
+            : currentUser.verificationStatus === 'Temporary Verified'
+            ? 'bg-sky-50 border-sky-200'
             : currentUser.verificationStatus === 'Rejected'
             ? 'bg-rose-50 border-rose-200'
             : 'bg-amber-50 border-amber-200'
         }`}
       >
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
               Owner KYC & Property Verification:
             </span>
-            <span
-              className={`px-3 py-0.5 rounded-full text-xs font-extrabold ${
-                currentUser.verificationStatus === 'Verified'
-                  ? 'bg-emerald-600 text-white'
-                  : currentUser.verificationStatus === 'Rejected'
-                  ? 'bg-rose-600 text-white'
-                  : 'bg-amber-500 text-white'
-              }`}
-            >
-              {currentUser.verificationStatus || 'Pending'}
-            </span>
+            <VerificationBadge status={currentUser.verificationStatus} size="md" />
           </div>
           <p className="text-xs sm:text-sm text-slate-700">
             {currentUser.verificationStatus === 'Verified'
               ? 'Your Verified Owner badge is active. Your approved listings are publicly visible to students across India.'
+              : currentUser.verificationStatus === 'Temporary Verified'
+              ? 'Temporary Residence Certificate verification is active — your listings are live! Upload 1 Government ID PDF in Document Verification for the permanent Verified Owner badge.'
               : currentUser.verificationStatus === 'Rejected'
               ? `Admin Feedback: ${
                   currentUser.adminFeedback ||
-                  'Please re-upload clear Government ID Proof and PAN Card.'
+                  'Please re-upload a clear Residence Certificate (Photo + PDF) and Government ID PDF.'
                 }`
-              : 'Mandatory KYC required before listings go live publicly. Upload your Government ID & PAN Card in Document Verification.'}
+              : 'Mandatory KYC required before listings go live publicly. Upload your Residence Certificate (Photo + PDF) and 1 Gov ID PDF in Document Verification.'}
           </p>
         </div>
 
@@ -286,9 +436,7 @@ export default function OwnerDashboardView({
           onClick={() => setTab('verification')}
           className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 shrink-0 shadow-sm transition"
         >
-          {currentUser.verificationStatus === 'Verified'
-            ? 'View Verification Record'
-            : 'Upload / Manage Documents'}
+          {isOwnerApproved ? 'View / Update KYC Record' : 'Upload / Manage Documents'}
         </button>
       </div>
 
@@ -309,7 +457,7 @@ export default function OwnerDashboardView({
             key={t.id}
             type="button"
             onClick={() => {
-              if (t.id === 'add-hostel' && !editingHostelId) setForm(blankHostelForm);
+              if (t.id === 'add-hostel' && !editingHostelId) setForm(BLANK_HOSTEL_FORM);
               setTab(t.id);
             }}
             className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition ${
@@ -330,7 +478,7 @@ export default function OwnerDashboardView({
             <EmptyState
               icon={Building2}
               title="No Hostels or PGs Listed Yet"
-              description="Add your hostel details, rent, and vacant seats to connect directly with verified students."
+              description="Add your hostel details, transparent mess plan, electricity terms, and vacant seats to connect directly with students."
               actionLabel="+ Add Your First Hostel / PG"
               onAction={() => setTab('add-hostel')}
             />
@@ -349,7 +497,7 @@ export default function OwnerDashboardView({
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex gap-3.5 min-w-0">
                         <img
-                          src={assetUrl(h.photos?.[0])}
+                          src={assetUrl(h.photos?.[0] || 'images/hostel-double-room.jpg')}
                           alt={h.name}
                           className="w-20 h-20 rounded-2xl object-cover shrink-0 border border-slate-100"
                         />
@@ -386,15 +534,20 @@ export default function OwnerDashboardView({
                               district: h.district || '',
                               city: h.city,
                               address: h.address,
-                              mapsUrl: h.mapsUrl,
+                              mapsUrl: h.mapsUrl || 'https://maps.google.com',
                               nearbyCollege: h.nearbyCollege,
                               distanceKm: h.distanceKm,
                               totalSeats: h.totalSeats,
                               availableSeats: h.availableSeats,
                               monthlyRent: h.monthlyRent,
                               securityDeposit: h.securityDeposit,
-                              foodCharges: h.foodCharges,
+                              messPlanType: h.messPlanType || MESS_PLAN_TYPES[0],
+                              foodCharges: h.foodCharges ?? 2800,
                               mealType: h.mealType || 'Veg & Non-Veg Options',
+                              electricityBilling:
+                                h.electricityBilling || ELECTRICITY_BILLING_MODES[0],
+                              electricityUnitRate: h.electricityUnitRate ?? 8,
+                              electricityFixedCharge: h.electricityFixedCharge ?? 0,
                               curfew: h.curfew || '10:30 PM',
                               videoTourAvailable: h.videoTourAvailable ?? true,
                               sharingTypes: h.sharingTypes || ['Double'],
@@ -655,7 +808,9 @@ export default function OwnerDashboardView({
             </div>
 
             <div>
-              <label className="text-xs text-slate-700 font-semibold">Monthly Rent (₹) *</label>
+              <label className="text-xs text-slate-700 font-semibold">
+                Monthly Room Rent (₹) *
+              </label>
               <input
                 required
                 type="number"
@@ -679,31 +834,6 @@ export default function OwnerDashboardView({
             </div>
 
             <div>
-              <label className="text-xs text-slate-700 font-semibold">
-                Food / Mess Charges (₹/mo) *
-              </label>
-              <input
-                required
-                type="number"
-                min="0"
-                value={form.foodCharges}
-                onChange={(e) => setForm({ ...form, foodCharges: Number(e.target.value) })}
-                className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="text-xs text-slate-700 font-semibold">Food Menu Type</label>
-              <input
-                type="text"
-                value={form.mealType}
-                onChange={(e) => setForm({ ...form, mealType: e.target.value })}
-                placeholder="e.g. Pure Veg / Both"
-                className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 focus:outline-none"
-              />
-            </div>
-
-            <div>
               <label className="text-xs text-slate-700 font-semibold">Curfew / Gate Timing</label>
               <input
                 type="text"
@@ -715,12 +845,120 @@ export default function OwnerDashboardView({
             </div>
           </div>
 
+          {/* Transparent Mess & Separate Electricity Terms */}
+          <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-4">
+            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-700">
+              <Zap className="w-4 h-4 text-amber-600" />
+              <span>Mess Plan & Separate Electricity Billing</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="text-xs text-slate-700 font-semibold">
+                  Accommodation & Mess Plan *
+                </label>
+                <select
+                  value={form.messPlanType}
+                  onChange={(e) => setForm({ ...form, messPlanType: e.target.value })}
+                  className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-emerald-500 text-sm text-slate-900 focus:outline-none"
+                >
+                  {MESS_PLAN_TYPES.map((plan) => (
+                    <option key={plan} value={plan}>
+                      {plan}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {form.messPlanType !== 'Room Only (No Food)' && (
+                <>
+                  <div>
+                    <label className="text-xs text-slate-700 font-semibold">
+                      Mess / Food Charges (₹/mo)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.foodCharges}
+                      onChange={(e) => setForm({ ...form, foodCharges: Number(e.target.value) })}
+                      className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-emerald-500 text-sm text-slate-900 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-700 font-semibold">Food Menu Type</label>
+                    <input
+                      type="text"
+                      value={form.mealType}
+                      onChange={(e) => setForm({ ...form, mealType: e.target.value })}
+                      placeholder="e.g. Pure Veg / Both"
+                      className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-emerald-500 text-sm text-slate-900 focus:outline-none"
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs text-slate-700 font-semibold">
+                  Electricity Billing Policy *
+                </label>
+                <select
+                  value={form.electricityBilling}
+                  onChange={(e) => setForm({ ...form, electricityBilling: e.target.value })}
+                  className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-emerald-500 text-sm text-slate-900 focus:outline-none"
+                >
+                  {ELECTRICITY_BILLING_MODES.map((mode) => (
+                    <option key={mode} value={mode}>
+                      {mode}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {form.electricityBilling === 'Separate Sub-Meter (Actual Units)' && (
+                <div>
+                  <label className="text-xs text-slate-700 font-semibold">
+                    Rate per Electricity Unit (₹/unit)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    value={form.electricityUnitRate}
+                    onChange={(e) =>
+                      setForm({ ...form, electricityUnitRate: Number(e.target.value) })
+                    }
+                    className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-emerald-500 text-sm text-slate-900 focus:outline-none"
+                  />
+                </div>
+              )}
+
+              {form.electricityBilling === 'Fixed Monthly Charge (Extra)' && (
+                <div>
+                  <label className="text-xs text-slate-700 font-semibold">
+                    Fixed Monthly Electricity Charge (₹/mo)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={form.electricityFixedCharge}
+                    onChange={(e) =>
+                      setForm({ ...form, electricityFixedCharge: Number(e.target.value) })
+                    }
+                    className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-emerald-500 text-sm text-slate-900 focus:outline-none"
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
           {/* Photo Picker + Local File Upload */}
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs text-slate-700 font-bold flex items-center gap-1.5">
                 <ImageIcon className="w-4 h-4 text-emerald-600" />
-                <span>Property Cover Photo (Select preset, paste URL, or upload image)</span>
+                <span>Property Cover Photo (Select preset or upload image)</span>
               </label>
               <label className="cursor-pointer px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 border border-slate-200 text-xs font-bold text-emerald-700 transition">
                 <span>Upload Local Image</span>
@@ -860,9 +1098,10 @@ export default function OwnerDashboardView({
             </button>
             <button
               type="submit"
-              className="px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white font-extrabold text-xs transition shadow-sm"
+              disabled={saving}
+              className="px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-emerald-600 disabled:opacity-60 text-white font-extrabold text-xs transition shadow-sm"
             >
-              {editingHostelId ? 'Save Changes' : 'Publish Hostel / PG'}
+              {saving ? 'Saving...' : editingHostelId ? 'Save Changes' : 'Publish Hostel / PG'}
             </button>
           </div>
         </form>
@@ -873,114 +1112,128 @@ export default function OwnerDashboardView({
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-bold">
               <Lock className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Encrypted Admin-Only KYC Verification Vault</span>
+              <span>Admin-Only Two-Stage Owner KYC Vault</span>
             </div>
             <h2 className="font-display text-xl font-extrabold text-slate-900">
-              Mandatory Owner Identity & PAN Card Verification
+              Residence Certificate (Photo + PDF) & Single Government ID PDF
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              To protect students from fake listings, every owner must submit a valid Government
-              Identity Proof and PAN Card. Your documents are strictly confidential, never shown to
-              students, and accessible only to authorized Platform Admins.
+              Submit your <strong>Residence Certificate</strong> (Owner Photo + PDF) for temporary
+              verification, and upload any <strong>ONE Government ID</strong> strictly in PDF
+              format for full verification. Files remain strictly private to Platform Admins.
             </p>
           </div>
 
           <form onSubmit={handleDocSubmit} className="space-y-5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="text-xs text-slate-700 font-semibold">
-                  1. Government Identity Proof Type *
-                </label>
-                <select
-                  value={docForm.idProofType}
-                  onChange={(e) => setDocForm({ ...docForm, idProofType: e.target.value })}
-                  className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:bg-white focus:border-emerald-500 focus:outline-none"
-                >
-                  <option>Aadhaar Card</option>
-                  <option>Voter ID</option>
-                  <option>Driving Licence</option>
-                  <option>Passport</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-xs text-slate-700 font-semibold">
-                  ID Document Number (Auto-masked) *
-                </label>
-                <input
-                  required
-                  type="text"
-                  value={docForm.idProofNumber}
-                  onChange={(e) => setDocForm({ ...docForm, idProofNumber: e.target.value })}
-                  placeholder="Enter ID Number"
-                  className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 focus:bg-white focus:border-emerald-500 focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="text-xs text-slate-700 font-semibold block mb-1.5">
-                Upload Government ID Proof (PDF/JPG/PNG) *
-              </label>
-              <div className="flex flex-wrap items-center gap-3 p-3.5 rounded-2xl bg-slate-50 border border-dashed border-slate-300">
-                <Upload className="w-5 h-5 text-emerald-600 shrink-0" />
-                <input
-                  type="file"
-                  accept=".pdf,.jpg,.jpeg,.png"
-                  onChange={(e) =>
-                    setDocForm({
-                      ...docForm,
-                      idFileName: e.target.files?.[0]?.name || 'owner_id_proof.pdf',
-                    })
-                  }
-                  className="text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-emerald-200 file:bg-emerald-50 file:text-emerald-700 file:font-bold"
-                />
-                {docForm.idFileName && (
-                  <span className="text-xs font-semibold text-emerald-700 truncate">
-                    ✓ {docForm.idFileName}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <label className="text-xs text-slate-700 font-semibold">
-                  2. Owner PAN Card Number *
-                </label>
-                <input
-                  required
-                  type="text"
-                  maxLength={10}
-                  value={docForm.panNumber}
-                  onChange={(e) =>
-                    setDocForm({ ...docForm, panNumber: e.target.value.toUpperCase() })
-                  }
-                  placeholder="e.g. ABCDE1234F"
-                  className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 uppercase tracking-wider focus:bg-white focus:border-emerald-500 focus:outline-none"
-                />
+            {/* Stage 1 */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-sky-50/50 border border-sky-200 space-y-4">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-sky-800">
+                Stage 1 (Required): Residence Certificate & Owner Photo
               </div>
 
               <div>
                 <label className="text-xs text-slate-700 font-semibold block mb-1.5">
-                  Upload PAN Card Copy (PDF/JPG/PNG) *
+                  1A. Owner Recent Photo (JPG / PNG / WEBP) *
                 </label>
-                <div className="flex flex-wrap items-center gap-3 p-3.5 rounded-2xl bg-slate-50 border border-dashed border-slate-300">
-                  <FileText className="w-5 h-5 text-emerald-600 shrink-0" />
+                <div className="flex flex-wrap items-center gap-3 p-3.5 rounded-2xl bg-white border border-dashed border-slate-300">
+                  <Camera className="w-5 h-5 text-emerald-600 shrink-0" />
                   <input
                     type="file"
-                    accept=".pdf,.jpg,.jpeg,.png"
+                    accept="image/*"
+                    onChange={handleKycPhotoChange}
+                    className="text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-emerald-200 file:bg-emerald-50 file:text-emerald-700 file:font-bold"
+                  />
+                  {docForm.ownerPhotoName && (
+                    <span className="text-xs font-semibold text-emerald-700 truncate">
+                      ✓ {docForm.ownerPhotoName}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs text-slate-700 font-semibold block mb-1.5">
+                  1B. Residence Certificate (Strictly .PDF under 800 KB) *
+                </label>
+                <div className="flex flex-wrap items-center gap-3 p-3.5 rounded-2xl bg-white border border-dashed border-slate-300">
+                  <Upload className="w-5 h-5 text-emerald-600 shrink-0" />
+                  <input
+                    type="file"
+                    accept="application/pdf,.pdf"
                     onChange={(e) =>
-                      setDocForm({
-                        ...docForm,
-                        panFileName: e.target.files?.[0]?.name || 'owner_pan_card.pdf',
-                      })
+                      handleKycPdfChange(
+                        e,
+                        'residencePdfName',
+                        'residencePdfDataUrl',
+                        'Residence Certificate'
+                      )
                     }
                     className="text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-emerald-200 file:bg-emerald-50 file:text-emerald-700 file:font-bold"
                   />
-                  {docForm.panFileName && (
+                  {docForm.residencePdfName && (
                     <span className="text-xs font-semibold text-emerald-700 truncate">
-                      ✓ {docForm.panFileName}
+                      ✓ {docForm.residencePdfName}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Stage 2 */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-emerald-50/40 border border-emerald-200 space-y-4">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
+                Stage 2 (Full Verified Badge): Any 1 Government ID Strictly in PDF
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs text-slate-700 font-semibold">
+                    Select Government ID Type
+                  </label>
+                  <select
+                    value={docForm.idProofType}
+                    onChange={(e) => setDocForm({ ...docForm, idProofType: e.target.value })}
+                    className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none"
+                  >
+                    {SECONDARY_ID_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-xs text-slate-700 font-semibold">
+                    ID Number (Auto-masked)
+                  </label>
+                  <input
+                    type="text"
+                    value={docForm.idProofNumber}
+                    onChange={(e) => setDocForm({ ...docForm, idProofNumber: e.target.value })}
+                    placeholder="Enter ID / PAN Number"
+                    className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs text-slate-700 font-semibold block mb-1.5">
+                  Upload Government ID Copy (Strictly .PDF under 800 KB)
+                </label>
+                <div className="flex flex-wrap items-center gap-3 p-3.5 rounded-2xl bg-white border border-dashed border-slate-300">
+                  <FileText className="w-5 h-5 text-emerald-600 shrink-0" />
+                  <input
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    onChange={(e) =>
+                      handleKycPdfChange(e, 'idPdfName', 'idPdfDataUrl', 'Government ID')
+                    }
+                    className="text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-emerald-200 file:bg-emerald-50 file:text-emerald-700 file:font-bold"
+                  />
+                  {docForm.idPdfName && (
+                    <span className="text-xs font-semibold text-emerald-700 truncate">
+                      ✓ {docForm.idPdfName}
                     </span>
                   )}
                 </div>
@@ -996,7 +1249,7 @@ export default function OwnerDashboardView({
                   className="rounded border-slate-300 text-emerald-600"
                 />
                 <span>
-                  I am registering as a Hostel Manager (Requires Owner Authorization Letter)
+                  I am registering as a Hostel Manager (Requires Owner Authorization Letter PDF)
                 </span>
               </label>
 
@@ -1004,13 +1257,14 @@ export default function OwnerDashboardView({
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <input
                     type="file"
-                    accept=".pdf,.jpg,.jpeg,.png"
+                    accept="application/pdf,.pdf"
                     onChange={(e) =>
-                      setDocForm({
-                        ...docForm,
-                        managerAuthFileName:
-                          e.target.files?.[0]?.name || 'manager_authorization_letter.pdf',
-                      })
+                      handleKycPdfChange(
+                        e,
+                        'managerAuthFileName',
+                        'managerAuthDataUrl',
+                        'Manager Authorization'
+                      )
                     }
                     className="text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-amber-200 file:bg-amber-50 file:text-amber-800 file:font-bold"
                   />
@@ -1032,16 +1286,17 @@ export default function OwnerDashboardView({
                 className="mt-0.5 rounded border-slate-300 text-emerald-600"
               />
               <span>
-                I consent to WheresMyHostel.com securely storing and verifying my Government ID
-                Proof and PAN Card strictly for owner KYC compliance auditing.
+                I consent to WheresMyHostel.com securely storing and verifying my Residence
+                Certificate and Government ID PDF strictly for owner KYC compliance auditing.
               </span>
             </label>
 
             <button
               type="submit"
-              className="px-6 py-3 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white font-extrabold text-sm transition"
+              disabled={saving}
+              className="px-6 py-3 rounded-xl bg-slate-900 hover:bg-emerald-600 disabled:opacity-60 text-white font-extrabold text-sm transition"
             >
-              Submit Documents for Admin Verification
+              {saving ? 'Submitting...' : 'Submit Documents for Admin Verification'}
             </button>
           </form>
         </div>
@@ -1106,38 +1361,26 @@ export default function OwnerDashboardView({
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => {
-                      const replyText =
-                        customReplies[enq.id] ||
-                        'Seat available! Please call or visit to confirm.';
-                      setEnquiries((prev) =>
-                        prev.map((item) =>
-                          item.id === enq.id
-                            ? { ...item, status: 'Approved', ownerReply: replyText }
-                            : item
-                        )
-                      );
-                      showToast('Student seat request approved!');
-                    }}
+                    onClick={() =>
+                      handleEnquiryAction(
+                        enq.id,
+                        'Approved',
+                        'Seat available! Please call or visit to confirm.'
+                      )
+                    }
                     className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition"
                   >
                     Approve Seat
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      const replyText =
-                        customReplies[enq.id] ||
-                        'Requested sharing category is currently full.';
-                      setEnquiries((prev) =>
-                        prev.map((item) =>
-                          item.id === enq.id
-                            ? { ...item, status: 'Declined', ownerReply: replyText }
-                            : item
-                        )
-                      );
-                      showToast('Request marked declined.');
-                    }}
+                    onClick={() =>
+                      handleEnquiryAction(
+                        enq.id,
+                        'Declined',
+                        'Requested sharing category is currently full.'
+                      )
+                    }
                     className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-slate-700 hover:text-rose-700 font-bold text-xs transition"
                   >
                     Decline
@@ -1164,11 +1407,11 @@ export default function OwnerDashboardView({
                 <span className="text-slate-400">Email:</span> {currentUser.email}
               </div>
               <div>
-                <span className="text-slate-400">Mobile (OTP Verified):</span> {currentUser.phone}
+                <span className="text-slate-400">Mobile (Verified):</span> {currentUser.phone}
               </div>
               <div>
                 <span className="text-slate-400">Verification Status:</span>{' '}
-                <strong className="text-emerald-700">{currentUser.verificationStatus}</strong>
+                <VerificationBadge status={currentUser.verificationStatus} />
               </div>
             </div>
           </div>
