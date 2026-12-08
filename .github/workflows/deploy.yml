@@ -1,3 +1,7 @@
+name: Deploy WheresMyHostel to GitHub Pages
+
+on:
+  push:
     branches: ['main']
   workflow_dispatch:
 
