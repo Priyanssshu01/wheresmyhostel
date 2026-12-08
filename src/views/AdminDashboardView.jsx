@@ -7,6 +7,7 @@ import {
 } from '../services/cloudflareSync';
 import { VerificationBadge } from '../components/common/Badge';
 import EmptyState from '../components/common/EmptyState';
+import { DPDP_INFO } from '../data/mockData';
 import { formatINR } from '../utils/formatters';
 
 export default function AdminDashboardView({
@@ -19,6 +20,7 @@ export default function AdminDashboardView({
   feedbacks,
   setFeedbacks,
   contactMessages = [],
+  setContactMessages,
   auditLogs,
   setAuditLogs,
   showToast,
@@ -225,15 +227,39 @@ export default function AdminDashboardView({
     showToast('Marked as resolved.');
   };
 
+  const handleResolveContact = async (contactId) => {
+    if (isCloudSync) {
+      try {
+        await cloudInteractionAction({ type: 'contact-resolve', contactId });
+      } catch (err) {
+        showToast(err.message || 'Failed to mark message resolved.', 'error');
+        return;
+      }
+    }
+    if (setContactMessages) {
+      setContactMessages((prev) =>
+        prev.map((item) => (item.id === contactId ? { ...item, status: 'Resolved' } : item))
+      );
+    }
+    logAudit(`Resolved helpdesk / DPDP grievance message (${contactId}).`);
+    showToast('Contact / DPDP grievance marked resolved.');
+  };
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      <div>
-        <span className="text-xs font-bold uppercase tracking-widest text-amber-700">
-          Platform Governance & Compliance
-        </span>
-        <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">
-          Admin Dashboard & Owner Document Verification
-        </h1>
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <span className="text-xs font-bold uppercase tracking-widest text-amber-700">
+            Platform Governance &amp; DPDP Compliance
+          </span>
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">
+            Admin Dashboard &amp; Owner Document Verification
+          </h1>
+        </div>
+        <div className="px-4 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 max-w-md">
+          <strong>DPDP Rules Safeguards:</strong> {DPDP_INFO.auditLogRetention} • Breach notice{' '}
+          {DPDP_INFO.breachNoticeWindow}.
+        </div>
       </div>
 
       {/* KPI Metrics Grid */}
@@ -565,25 +591,43 @@ export default function AdminDashboardView({
         <div className="space-y-3">
           {contactMessages.length === 0 ? (
             <p className="text-sm text-slate-500 bg-white p-8 rounded-2xl border border-slate-200">
-              No contact helpdesk messages yet.
+              No contact helpdesk or DPDP grievance messages yet.
             </p>
           ) : (
-            contactMessages.map((msg) => (
-              <div
-                key={msg.id}
-                className="bg-white border border-slate-200 rounded-2xl p-4 shadow-soft space-y-1.5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-sm font-bold text-slate-900">
-                    {msg.name}{' '}
-                    <span className="text-xs font-normal text-slate-500">({msg.email})</span>
+            contactMessages.map((msg) => {
+              const isDpdp = String(msg.locationInfo || '').includes('[DPDP Grievance]');
+              return (
+                <div
+                  key={msg.id}
+                  className="bg-white border border-slate-200 rounded-2xl p-4 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {isDpdp && (
+                        <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
+                          DPDP Grievance
+                        </span>
+                      )}
+                      <span className="text-sm font-bold text-slate-900">{msg.name}</span>
+                      <span className="text-xs text-slate-500">({msg.email})</span>
+                      <span className="text-[11px] text-slate-400">• {msg.createdAt}</span>
+                    </div>
+                    <div className="text-xs font-semibold text-emerald-700">
+                      {msg.locationInfo}
+                    </div>
+                    <p className="text-xs text-slate-700">{msg.message}</p>
                   </div>
-                  <span className="text-[11px] text-slate-400">{msg.createdAt}</span>
+
+                  <button
+                    type="button"
+                    onClick={() => handleResolveContact(msg.id)}
+                    className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-800 hover:text-emerald-700 border border-slate-200 text-xs font-bold shrink-0 transition"
+                  >
+                    {msg.status === 'Resolved' ? '✓ Resolved' : 'Mark Resolved'}
+                  </button>
                 </div>
-                <div className="text-xs font-semibold text-emerald-700">{msg.locationInfo}</div>
-                <p className="text-xs text-slate-700">{msg.message}</p>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       )}

@@ -49,6 +49,7 @@ export default function HostelDetailsModal({
   const [moveInDate, setMoveInDate] = useState('2026-12-20');
   const [enquiryMsg, setEnquiryMsg] = useState('');
   const [studentPhone, setStudentPhone] = useState(currentUser?.phone || '');
+  const [enquiryConsent, setEnquiryConsent] = useState(false);
   const [enquirySubmitted, setEnquirySubmitted] = useState(false);
 
   const [revRating, setRevRating] = useState(5);
@@ -80,6 +81,10 @@ export default function HostelDetailsModal({
       onRequireAuth();
       return;
     }
+    if (!enquiryConsent) {
+      showToast('Please tick the DPDP consent box to share your enquiry with the owner.', 'error');
+      return;
+    }
     onSubmitEnquiry({
       hostelId: hostel.id,
       hostelName: hostel.name,
@@ -90,6 +95,8 @@ export default function HostelDetailsModal({
       sharingPreference: sharingPref,
       visitType,
       moveInDate,
+      dpdpConsent: true,
+      dpdpConsentAt: new Date().toISOString(),
       message:
         enquiryMsg ||
         `Interested in ${sharingPref} sharing (${visitType}) at ${hostel.name}.`,
@@ -608,6 +615,20 @@ export default function HostelDetailsModal({
                       className="mt-1 w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none"
                     />
                   </div>
+
+                  <label className="flex items-start gap-2 text-[11px] text-slate-600 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      required
+                      checked={enquiryConsent}
+                      onChange={(e) => setEnquiryConsent(e.target.checked)}
+                      className="mt-0.5 rounded border-slate-300 text-emerald-600"
+                    />
+                    <span>
+                      I freely consent (DPDP Act 2023) to share my name, phone, and visit message
+                      with <strong>{hostel.ownerName}</strong> solely for this hostel enquiry.
+                    </span>
+                  </label>
 
                   <button
                     type="submit"

@@ -1,5 +1,5 @@
 -- Cloudflare D1 (SQLite) Schema for WheresMyHostel.com
--- Run via: wrangler d1 execute wheresmyhostel_db --file=./cloudflare/schema.sql
+-- Run via: wrangler d1 execute wheresmyhostel_db --file=./schema.sql
 
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
@@ -16,6 +16,8 @@ CREATE TABLE IF NOT EXISTS users (
   admin_feedback TEXT DEFAULT '',
   favorites_json TEXT DEFAULT '[]',
   documents_json TEXT DEFAULT '{}',
+  dpdp_consent INTEGER DEFAULT 0,
+  dpdp_consent_at TEXT DEFAULT '',
   created_at TEXT NOT NULL
 );
 
@@ -74,6 +76,8 @@ CREATE TABLE IF NOT EXISTS enquiries (
   message TEXT,
   status TEXT DEFAULT 'Pending',
   owner_reply TEXT DEFAULT '',
+  dpdp_consent INTEGER DEFAULT 1,
+  dpdp_consent_at TEXT DEFAULT '',
   created_at TEXT NOT NULL
 );
 
@@ -95,6 +99,7 @@ CREATE TABLE IF NOT EXISTS feedbacks (
   message TEXT NOT NULL,
   email TEXT,
   status TEXT DEFAULT 'New',
+  dpdp_consent INTEGER DEFAULT 1,
   created_at TEXT NOT NULL
 );
 
@@ -105,6 +110,7 @@ CREATE TABLE IF NOT EXISTS contact_messages (
   location_info TEXT NOT NULL,
   message TEXT NOT NULL,
   status TEXT DEFAULT 'New',
+  dpdp_consent INTEGER DEFAULT 1,
   created_at TEXT NOT NULL
 );
 

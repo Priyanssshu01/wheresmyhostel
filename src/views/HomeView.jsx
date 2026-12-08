@@ -49,9 +49,11 @@ export default function HomeView({
   onToggleCompare,
   onOpenOwnerSignup,
   onSubmitContact,
+  onOpenLegal,
 }) {
   const [openFaqIdx, setOpenFaqIdx] = useState(0);
   const [contactSent, setContactSent] = useState(false);
+  const [contactConsent, setContactConsent] = useState(false);
   const [contactForm, setContactForm] = useState({
     name: '',
     email: '',
@@ -61,8 +63,10 @@ export default function HomeView({
 
   const handleContactSubmit = async (e) => {
     e.preventDefault();
-    await onSubmitContact(contactForm);
+    if (!contactConsent) return;
+    await onSubmitContact({ ...contactForm, dpdpConsent: true });
     setContactForm({ name: '', email: '', locationInfo: '', message: '' });
+    setContactConsent(false);
     setContactSent(true);
   };
 
@@ -599,6 +603,31 @@ export default function HomeView({
                 placeholder="How can we assist you?"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 focus:outline-none"
               />
+              <label className="flex items-start gap-2 text-xs text-slate-600 cursor-pointer">
+                <input
+                  type="checkbox"
+                  required
+                  checked={contactConsent}
+                  onChange={(e) => setContactConsent(e.target.checked)}
+                  className="mt-0.5 rounded border-slate-300 text-emerald-600"
+                />
+                <span>
+                  I consent to WheresMyHostel using my name, email, and message strictly to respond
+                  to this helpdesk / grievance request (
+                  {onOpenLegal ? (
+                    <button
+                      type="button"
+                      onClick={onOpenLegal}
+                      className="text-emerald-700 font-semibold hover:underline"
+                    >
+                      DPDP Privacy Notice
+                    </button>
+                  ) : (
+                    'DPDP Act 2023'
+                  )}
+                  ).
+                </span>
+              </label>
               <button
                 type="submit"
                 className="w-full py-3 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white font-extrabold text-sm transition"

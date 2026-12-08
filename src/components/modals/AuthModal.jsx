@@ -22,6 +22,7 @@ export default function AuthModal({
   onClose,
   showToast,
   isCloudSync,
+  onOpenLegal,
 }) {
   const [role, setRole] = useState(initialRole || 'student');
   const [mode, setMode] = useState('login');
@@ -30,12 +31,14 @@ export default function AuthModal({
   const [phone, setPhone] = useState('');
   const [college, setCollege] = useState('');
   const [password, setPassword] = useState('');
+  const [dpdpConsent, setDpdpConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const localAdminExists = users.some((u) => u.role === 'admin');
 
   const handleRoleSwitch = (nextRole) => {
     setRole(nextRole);
+    setDpdpConsent(false);
     if (nextRole === 'admin') {
       setMode('login');
       setEmail(CONTACT_INFO.email);
@@ -66,6 +69,11 @@ export default function AuthModal({
             setSubmitting(false);
             return;
           }
+          if (!dpdpConsent) {
+            showToast('Please tick the DPDP Act privacy consent checkbox to create an account.', 'error');
+            setSubmitting(false);
+            return;
+          }
           const res = await cloudAuth({
             action: 'register',
             name,
@@ -74,6 +82,8 @@ export default function AuthModal({
             password,
             role,
             college,
+            dpdpConsent: true,
+            dpdpConsentAt: new Date().toISOString(),
           });
           setUsers((prev) => [res.user, ...prev.filter((u) => u.id !== res.user.id)]);
           onSuccess(res.user);
@@ -160,6 +170,11 @@ export default function AuthModal({
         setSubmitting(false);
         return;
       }
+      if (!dpdpConsent) {
+        showToast('Please tick the DPDP Act privacy consent checkbox to create an account.', 'error');
+        setSubmitting(false);
+        return;
+      }
       if (password.length < 6) {
         showToast('Password must be at least 6 characters.', 'error');
         setSubmitting(false);
@@ -185,6 +200,8 @@ export default function AuthModal({
         verificationStatus: role === 'owner' ? 'Pending' : 'Active',
         favorites: [],
         documents: {},
+        dpdpConsent: true,
+        dpdpConsentAt: new Date().toISOString(),
         createdAt: new Date().toISOString().split('T')[0],
       };
       setUsers((prev) => [newUser, ...prev]);
@@ -337,6 +354,41 @@ export default function AuthModal({
             </div>
           )}
 
+          {mode === 'signup' && role !== 'admin' && (
+            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-[11px] text-slate-600">
+              <div className="font-bold text-slate-800">DPDP Act 2023 Notice & Consent</div>
+              <p className="leading-relaxed">
+                We collect your name, email, mobile number{role === 'student' ? ', and college' : ''} solely to create your{' '}
+                {role === 'owner' ? 'Owner KYC & listing' : 'Student hostel discovery'} account. You
+                can export, correct, or erase your data anytime.
+              </p>
+              <label className="flex items-start gap-2 text-slate-700 cursor-pointer pt-0.5">
+                <input
+                  type="checkbox"
+                  required
+                  checked={dpdpConsent}
+                  onChange={(e) => setDpdpConsent(e.target.checked)}
+                  className="mt-0.5 rounded border-slate-300 text-emerald-600"
+                />
+                <span>
+                  I confirm I am 18+ (or have parent/guardian consent) and freely agree to the{' '}
+                  {onOpenLegal ? (
+                    <button
+                      type="button"
+                      onClick={onOpenLegal}
+                      className="text-emerald-700 font-bold hover:underline"
+                    >
+                      DPDP Privacy Notice
+                    </button>
+                  ) : (
+                    'DPDP Privacy Notice'
+                  )}
+                  .
+                </span>
+              </label>
+            </div>
+          )}
+
           <button
             type="submit"
             disabled={submitting}
@@ -360,7 +412,10 @@ export default function AuthModal({
           <div className="flex items-center justify-between text-xs text-slate-500 pt-3 border-t border-slate-100">
             <button
               type="button"
-              onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}
+              onClick={() => {
+                setMode(mode === 'login' ? 'signup' : 'login');
+                setDpdpConsent(false);
+              }}
               className="text-emerald-700 hover:underline font-bold"
             >
               {mode === 'login' ? 'New here? Create an account' : 'Already registered? Sign In'}

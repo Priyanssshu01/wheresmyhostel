@@ -66,35 +66,56 @@ export async function onRequestPost({ request, env }) {
       return jsonResponse({ ok: true, status, feedback });
     }
 
-    if (action === 'purge') {
+    if (action === 'purge' || action === 'withdraw') {
       const { ownerId, adminName } = body;
+      const isWithdraw = action === 'withdraw';
       const row = await env.DB.prepare('SELECT documents_json FROM users WHERE id = ?')
         .bind(ownerId)
         .first();
       const docs = row?.documents_json ? JSON.parse(row.documents_json) : {};
+      const label = isWithdraw ? '[WITHDRAWN BY OWNER - DPDP ACT]' : '[PURGED PER RETENTION POLICY]';
       const purged = {
         ...docs,
         ownerPhotoDataUrl: '',
-        ownerPhotoName: '[PURGED PER RETENTION POLICY]',
+        ownerPhotoName: label,
         residencePdfDataUrl: '',
-        residencePdfName: '[PURGED PER RETENTION POLICY]',
+        residencePdfName: label,
         idPdfDataUrl: '',
-        idPdfName: '[PURGED PER RETENTION POLICY]',
+        idPdfName: label,
+        managerAuthDataUrl: '',
+        consentGiven: isWithdraw ? false : Boolean(docs.consentGiven),
       };
-      await env.DB.prepare('UPDATE users SET documents_json = ? WHERE id = ?')
-        .bind(JSON.stringify(purged), ownerId)
-        .run();
+
+      if (isWithdraw) {
+        await env.DB.prepare(
+          `UPDATE users
+           SET documents_json = ?, verification_status = 'Pending', admin_feedback = 'KYC consent withdrawn by owner.'
+           WHERE id = ?`
+        )
+          .bind(JSON.stringify(purged), ownerId)
+          .run();
+        await env.DB.prepare('UPDATE hostels SET verification_status = ? WHERE owner_id = ?')
+          .bind('Pending', ownerId)
+          .run();
+      } else {
+        await env.DB.prepare('UPDATE users SET documents_json = ? WHERE id = ?')
+          .bind(JSON.stringify(purged), ownerId)
+          .run();
+      }
 
       await env.DB.prepare('INSERT INTO audit_logs (id, action, admin, timestamp) VALUES (?, ?, ?, ?)')
         .bind(
           `log-${Date.now()}`,
-          `Purged raw KYC files for Owner (${ownerId}) per retention policy.`,
-          adminName || 'WheresMyHostel Admin',
+          isWithdraw
+            ? `Owner (${ownerId}) withdrew KYC consent and erased raw KYC documents (DPDP Act).`
+            : `Purged raw KYC files for Owner (${ownerId}) per retention policy.`,
+          isWithdraw ? 'DPDP Automated Compliance' : adminName || 'WheresMyHostel Admin',
           new Date().toISOString()
         )
         .run();
 
-      return jsonResponse({ ok: true });
+      const updated = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(ownerId).first();
+      return jsonResponse({ ok: true, user: mapUserRow(updated) });
     }
 
     return jsonResponse({ ok: false, error: 'Unsupported KYC action.' }, 400);

@@ -2,6 +2,7 @@ import React from 'react';
 import { Heart, Calendar, Compass } from 'lucide-react';
 import HostelCard from '../components/hostels/HostelCard';
 import EmptyState from '../components/common/EmptyState';
+import DpdpPrivacyPanel from '../components/common/DpdpPrivacyPanel';
 
 export default function StudentDashboardView({
   currentUser,
@@ -13,6 +14,11 @@ export default function StudentDashboardView({
   onOpenAuth,
   compareIds,
   onToggleCompare,
+  onUpdateProfile,
+  onEraseAccount,
+  onSubmitGrievance,
+  onOpenLegal,
+  showToast,
 }) {
   if (!currentUser || currentUser.role !== 'student') {
     return (
@@ -135,6 +141,16 @@ export default function StudentDashboardView({
           </div>
         )}
       </section>
+
+      <DpdpPrivacyPanel
+        currentUser={currentUser}
+        userEnquiries={myEnquiries}
+        onUpdateProfile={onUpdateProfile}
+        onEraseAccount={onEraseAccount}
+        onSubmitGrievance={onSubmitGrievance}
+        onOpenLegal={onOpenLegal}
+        showToast={showToast}
+      />
     </div>
   );
 }

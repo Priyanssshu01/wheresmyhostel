@@ -40,6 +40,8 @@ export function mapUserRow(row) {
     adminFeedback: row.admin_feedback || '',
     favorites: safeJsonParse(row.favorites_json, []),
     documents: safeJsonParse(row.documents_json, {}),
+    dpdpConsent: Boolean(row.dpdp_consent),
+    dpdpConsentAt: row.dpdp_consent_at || '',
     createdAt: row.created_at,
   };
 }

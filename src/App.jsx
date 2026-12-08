@@ -5,6 +5,7 @@ import {
   checkCloudflareSyncHealth,
   cloudAuth,
   cloudInteractionAction,
+  cloudKycAction,
   fetchSyncedState,
 } from './services/cloudflareSync';
 import { loadStoredState, saveStoredState } from './utils/storage';
@@ -426,6 +427,132 @@ export default function App() {
     showToast('Message received! Our helpdesk team will respond shortly.');
   };
 
+  const handleUpdateProfile = async ({ name, phone, college }) => {
+    if (!currentUser) return;
+    let updatedUser = {
+      ...currentUser,
+      name,
+      phone,
+      whatsapp: phone,
+      college,
+    };
+
+    if (isCloudSync) {
+      try {
+        const res = await cloudAuth({
+          action: 'update-profile',
+          userId: currentUser.id,
+          name,
+          phone,
+          college,
+        });
+        if (res?.user) updatedUser = res.user;
+      } catch (err) {
+        showToast(err.message || 'Failed to update profile.', 'error');
+        return;
+      }
+    }
+
+    setCurrentUser(updatedUser);
+    setUsers((prev) => prev.map((u) => (u.id === currentUser.id ? updatedUser : u)));
+    if (currentUser.role === 'owner') {
+      setHostels((prev) =>
+        prev.map((h) =>
+          h.ownerId === currentUser.id
+            ? { ...h, ownerName: name, phone, whatsapp: phone.replace(/\D/g, '') }
+            : h
+        )
+      );
+    }
+    showToast('Profile corrections saved per DPDP Right to Correction.');
+  };
+
+  const handleWithdrawKyc = async () => {
+    if (!currentUser || currentUser.role !== 'owner') return;
+    let updatedOwner;
+
+    if (isCloudSync) {
+      try {
+        const res = await cloudKycAction({
+          action: 'withdraw',
+          ownerId: currentUser.id,
+        });
+        updatedOwner = res?.user;
+      } catch (err) {
+        showToast(err.message || 'Failed to withdraw KYC consent.', 'error');
+        return;
+      }
+    } else {
+      updatedOwner = {
+        ...currentUser,
+        verificationStatus: 'Pending',
+        adminFeedback: 'KYC consent withdrawn by owner.',
+        documents: {
+          ...currentUser.documents,
+          ownerPhotoDataUrl: '',
+          ownerPhotoName: '[WITHDRAWN BY OWNER - DPDP ACT]',
+          residencePdfDataUrl: '',
+          residencePdfName: '[WITHDRAWN BY OWNER - DPDP ACT]',
+          idPdfDataUrl: '',
+          idPdfName: '[WITHDRAWN BY OWNER - DPDP ACT]',
+          managerAuthDataUrl: '',
+          consentGiven: false,
+        },
+      };
+      setAuditLogs((prev) => [
+        {
+          id: `log-${Date.now()}`,
+          action: `Owner (${currentUser.id}) withdrew KYC consent and erased raw KYC documents (DPDP Act).`,
+          admin: 'DPDP Automated Compliance',
+          timestamp: new Date().toLocaleString(),
+        },
+        ...prev,
+      ]);
+    }
+
+    if (updatedOwner) {
+      setCurrentUser(updatedOwner);
+      setUsers((prev) => prev.map((u) => (u.id === currentUser.id ? updatedOwner : u)));
+    }
+    setHostels((prev) =>
+      prev.map((h) =>
+        h.ownerId === currentUser.id ? { ...h, verificationStatus: 'Pending' } : h
+      )
+    );
+    showToast('KYC consent withdrawn & uploaded documents permanently purged.');
+  };
+
+  const handleEraseAccount = async () => {
+    if (!currentUser) return;
+    const targetId = currentUser.id;
+
+    if (isCloudSync) {
+      try {
+        await cloudAuth({ action: 'erase-account', userId: targetId });
+      } catch (err) {
+        showToast(err.message || 'Failed to erase account.', 'error');
+        return;
+      }
+    } else {
+      setAuditLogs((prev) => [
+        {
+          id: `log-${Date.now()}`,
+          action: `User-initiated DPDP Act Right to Erasure completed for account (${targetId}).`,
+          admin: 'DPDP Automated Compliance',
+          timestamp: new Date().toLocaleString(),
+        },
+        ...prev,
+      ]);
+    }
+
+    setEnquiries((prev) => prev.filter((e) => e.studentId !== targetId && e.ownerId !== targetId));
+    setHostels((prev) => prev.filter((h) => h.ownerId !== targetId));
+    setUsers((prev) => prev.filter((u) => u.id !== targetId));
+    setCurrentUser(null);
+    navigateTo('home');
+    showToast('Your account, consent, and personal data have been permanently erased.');
+  };
+
   const handleResetFilters = () => {
     setQuickQuery('');
     setSearchState('');
@@ -502,6 +629,7 @@ export default function App() {
             onToggleCompare={handleToggleCompare}
             onOpenOwnerSignup={openOwnerSignup}
             onSubmitContact={handleContactSubmit}
+            onOpenLegal={() => setLegalModalOpen(true)}
           />
         )}
 
@@ -559,6 +687,11 @@ export default function App() {
               setAuthModalOpen(true);
             }}
             isCloudSync={isCloudSync}
+            onUpdateProfile={handleUpdateProfile}
+            onWithdrawKyc={handleWithdrawKyc}
+            onEraseAccount={handleEraseAccount}
+            onSubmitGrievance={handleContactSubmit}
+            onOpenLegal={() => setLegalModalOpen(true)}
           />
         )}
 
@@ -576,6 +709,11 @@ export default function App() {
             }}
             compareIds={compareIds}
             onToggleCompare={handleToggleCompare}
+            onUpdateProfile={handleUpdateProfile}
+            onEraseAccount={handleEraseAccount}
+            onSubmitGrievance={handleContactSubmit}
+            onOpenLegal={() => setLegalModalOpen(true)}
+            showToast={showToast}
           />
         )}
 
@@ -590,6 +728,7 @@ export default function App() {
             feedbacks={feedbacks}
             setFeedbacks={setFeedbacks}
             contactMessages={contactMessages}
+            setContactMessages={setContactMessages}
             auditLogs={auditLogs}
             setAuditLogs={setAuditLogs}
             showToast={showToast}
@@ -663,6 +802,7 @@ export default function App() {
           onClose={() => setAuthModalOpen(false)}
           showToast={showToast}
           isCloudSync={isCloudSync}
+          onOpenLegal={() => setLegalModalOpen(true)}
         />
       )}
 
@@ -675,7 +815,15 @@ export default function App() {
         />
       )}
 
-      {legalModalOpen && <LegalModal onClose={() => setLegalModalOpen(false)} />}
+      {legalModalOpen && (
+        <LegalModal
+          onClose={() => setLegalModalOpen(false)}
+          currentUser={currentUser}
+          onGoToDataRights={() =>
+            navigateTo(currentUser?.role === 'owner' ? 'owner-dashboard' : 'student-dashboard')
+          }
+        />
+      )}
 
       <Footer
         onNavigate={navigateTo}

@@ -12,8 +12,8 @@ export async function onRequestPost({ request, env }) {
     if (type === 'enquiry-create') {
       const e = body.enquiry;
       await env.DB.prepare(
-        `INSERT INTO enquiries (id, hostel_id, hostel_name, owner_id, student_id, student_name, student_phone, sharing_preference, visit_type, move_in_date, message, status, owner_reply, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO enquiries (id, hostel_id, hostel_name, owner_id, student_id, student_name, student_phone, sharing_preference, visit_type, move_in_date, message, status, owner_reply, dpdp_consent, dpdp_consent_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
         .bind(
           e.id,
@@ -29,6 +29,8 @@ export async function onRequestPost({ request, env }) {
           e.message || '',
           e.status || 'Pending',
           e.ownerReply || '',
+          e.dpdpConsent === false ? 0 : 1,
+          e.dpdpConsentAt || new Date().toISOString(),
           e.createdAt
         )
         .run();
@@ -60,7 +62,7 @@ export async function onRequestPost({ request, env }) {
     if (type === 'feedback-create') {
       const f = body.feedback;
       await env.DB.prepare(
-        'INSERT INTO feedbacks (id, user_type, rating, category, message, email, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO feedbacks (id, user_type, rating, category, message, email, status, dpdp_consent, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
       )
         .bind(
           f.id,
@@ -70,6 +72,7 @@ export async function onRequestPost({ request, env }) {
           f.message,
           f.email || '',
           f.status || 'New',
+          f.dpdpConsent === false ? 0 : 1,
           f.createdAt
         )
         .run();
@@ -86,9 +89,25 @@ export async function onRequestPost({ request, env }) {
     if (type === 'contact-create') {
       const c = body.contact;
       await env.DB.prepare(
-        'INSERT INTO contact_messages (id, name, email, location_info, message, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO contact_messages (id, name, email, location_info, message, status, dpdp_consent, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
       )
-        .bind(c.id, c.name, c.email, c.locationInfo, c.message, 'New', c.createdAt)
+        .bind(
+          c.id,
+          c.name,
+          c.email,
+          c.locationInfo,
+          c.message,
+          'New',
+          c.dpdpConsent === false ? 0 : 1,
+          c.createdAt
+        )
+        .run();
+      return jsonResponse({ ok: true });
+    }
+
+    if (type === 'contact-resolve') {
+      await env.DB.prepare('UPDATE contact_messages SET status = ? WHERE id = ?')
+        .bind('Resolved', body.contactId)
         .run();
       return jsonResponse({ ok: true });
     }

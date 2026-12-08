@@ -10,9 +10,15 @@ export async function onRequestPost({ request, env }) {
     const { action } = body;
 
     if (action === 'register') {
-      const { name, email, phone, password, role, college } = body;
+      const { name, email, phone, password, role, college, dpdpConsent, dpdpConsentAt } = body;
       if (!name || !email || !phone || !password || !['student', 'owner'].includes(role)) {
         return jsonResponse({ ok: false, error: 'All required fields must be filled.' }, 400);
+      }
+      if (!dpdpConsent) {
+        return jsonResponse(
+          { ok: false, error: 'Explicit DPDP Act consent is required before account creation.' },
+          400
+        );
       }
 
       const normalizedEmail = email.trim().toLowerCase();
@@ -26,10 +32,11 @@ export async function onRequestPost({ request, env }) {
       const userId = `${role}-${crypto.randomUUID().slice(0, 8)}`;
       const passwordHash = await hashPassword(password);
       const createdAt = new Date().toISOString().split('T')[0];
+      const consentTimestamp = dpdpConsentAt || new Date().toISOString();
 
       await env.DB.prepare(
-        `INSERT INTO users (id, name, email, phone, whatsapp, password_hash, role, college, phone_verified, verification_status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
+        `INSERT INTO users (id, name, email, phone, whatsapp, password_hash, role, college, phone_verified, verification_status, dpdp_consent, dpdp_consent_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 1, ?, ?)`
       )
         .bind(
           userId,
@@ -41,6 +48,7 @@ export async function onRequestPost({ request, env }) {
           role,
           college || '',
           role === 'owner' ? 'Pending' : 'Active',
+          consentTimestamp,
           createdAt
         )
         .run();
@@ -114,6 +122,56 @@ export async function onRequestPost({ request, env }) {
       await env.DB.prepare('UPDATE users SET favorites_json = ? WHERE id = ?')
         .bind(JSON.stringify(favorites || []), userId)
         .run();
+      return jsonResponse({ ok: true });
+    }
+
+    if (action === 'update-profile') {
+      const { userId, name, phone, college } = body;
+      if (!userId || !name || !phone) {
+        return jsonResponse({ ok: false, error: 'Name and phone are required.' }, 400);
+      }
+      await env.DB.prepare(
+        'UPDATE users SET name = ?, phone = ?, whatsapp = ?, college = ? WHERE id = ?'
+      )
+        .bind(name.trim(), phone.trim(), phone.trim(), (college || '').trim(), userId)
+        .run();
+
+      await env.DB.prepare(
+        'UPDATE hostels SET owner_name = ?, phone = ?, whatsapp = ? WHERE owner_id = ?'
+      )
+        .bind(name.trim(), phone.trim(), phone.trim().replace(/\D/g, ''), userId)
+        .run();
+
+      const updated = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(userId).first();
+      return jsonResponse({ ok: true, user: mapUserRow(updated) });
+    }
+
+    if (action === 'erase-account') {
+      const { userId } = body;
+      const existing = await env.DB.prepare('SELECT id, role FROM users WHERE id = ?')
+        .bind(userId)
+        .first();
+      if (!existing) {
+        return jsonResponse({ ok: false, error: 'Account not found.' }, 404);
+      }
+      if (existing.role === 'admin') {
+        return jsonResponse({ ok: false, error: 'Primary admin account cannot be self-erased.' }, 403);
+      }
+
+      await env.DB.prepare('DELETE FROM enquiries WHERE student_id = ? OR owner_id = ?')
+        .bind(userId, userId)
+        .run();
+      await env.DB.prepare('DELETE FROM hostels WHERE owner_id = ?').bind(userId).run();
+      await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(userId).run();
+      await env.DB.prepare('INSERT INTO audit_logs (id, action, admin, timestamp) VALUES (?, ?, ?, ?)')
+        .bind(
+          `log-${Date.now()}`,
+          `User-initiated DPDP Act Right to Erasure completed for account (${userId}).`,
+          'DPDP Automated Compliance',
+          new Date().toISOString()
+        )
+        .run();
+
       return jsonResponse({ ok: true });
     }
 

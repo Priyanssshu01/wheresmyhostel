@@ -30,6 +30,7 @@ import { readAndCompressImageFile, readPdfFile } from '../utils/fileHelpers';
 import { assetUrl, formatINR, getOccupancyStats } from '../utils/formatters';
 import { VerificationBadge } from '../components/common/Badge';
 import EmptyState from '../components/common/EmptyState';
+import DpdpPrivacyPanel from '../components/common/DpdpPrivacyPanel';
 
 const PRESET_PHOTOS = [
   { label: 'Single Studio', path: 'images/hostel-single-studio.jpg' },
@@ -86,6 +87,11 @@ export default function OwnerDashboardView({
   showToast,
   onOpenAuth,
   isCloudSync,
+  onUpdateProfile,
+  onWithdrawKyc,
+  onEraseAccount,
+  onSubmitGrievance,
+  onOpenLegal,
 }) {
   const [tab, setTab] = useState('listings');
   const [editingHostelId, setEditingHostelId] = useState(null);
@@ -451,7 +457,7 @@ export default function OwnerDashboardView({
           },
           { id: 'verification', label: 'Document Verification', icon: FileCheck2 },
           { id: 'enquiries', label: `Student Requests (${ownerEnquiries.length})`, icon: Users },
-          { id: 'profile', label: 'Reviews & Profile', icon: Star },
+          { id: 'profile', label: 'Profile & DPDP Privacy', icon: Star },
         ].map((t) => (
           <button
             key={t.id}
@@ -1286,8 +1292,10 @@ export default function OwnerDashboardView({
                 className="mt-0.5 rounded border-slate-300 text-emerald-600"
               />
               <span>
-                I consent to WheresMyHostel.com securely storing and verifying my Residence
-                Certificate and Government ID PDF strictly for owner KYC compliance auditing.
+                I freely consent (DPDP Act 2023) to WheresMyHostel.com storing and verifying my
+                Residence Certificate and Government ID PDF strictly for Admin-only owner KYC
+                verification. I may withdraw consent and purge these files anytime from Profile &amp;
+                DPDP Privacy.
               </span>
             </label>
 
@@ -1393,47 +1401,75 @@ export default function OwnerDashboardView({
       )}
 
       {tab === 'profile' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-soft space-y-3">
-            <h3 className="font-display font-bold text-slate-900 text-base">
-              Owner Account Profile
-            </h3>
-            <div className="text-xs sm:text-sm space-y-2.5 text-slate-700">
-              <div>
-                <span className="text-slate-400">Full Name:</span>{' '}
-                <strong className="text-slate-900">{currentUser.name}</strong>
+        <div className="space-y-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-soft space-y-3">
+              <h3 className="font-display font-bold text-slate-900 text-base">
+                Owner Account Profile
+              </h3>
+              <div className="text-xs sm:text-sm space-y-2.5 text-slate-700">
+                <div>
+                  <span className="text-slate-400">Full Name:</span>{' '}
+                  <strong className="text-slate-900">{currentUser.name}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-400">Email:</span> {currentUser.email}
+                </div>
+                <div>
+                  <span className="text-slate-400">Mobile (Verified):</span> {currentUser.phone}
+                </div>
+                <div>
+                  <span className="text-slate-400">Verification Status:</span>{' '}
+                  <VerificationBadge status={currentUser.verificationStatus} />
+                </div>
               </div>
-              <div>
-                <span className="text-slate-400">Email:</span> {currentUser.email}
-              </div>
-              <div>
-                <span className="text-slate-400">Mobile (Verified):</span> {currentUser.phone}
-              </div>
-              <div>
-                <span className="text-slate-400">Verification Status:</span>{' '}
-                <VerificationBadge status={currentUser.verificationStatus} />
-              </div>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-soft space-y-3">
+              <h3 className="font-display font-bold text-slate-900 text-base">
+                Student Reviews on Your Hostels ({ownerReviews.length})
+              </h3>
+              {ownerReviews.length === 0 ? (
+                <p className="text-xs text-slate-500">No student reviews yet.</p>
+              ) : (
+                ownerReviews.map((r) => (
+                  <div key={r.id} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                    <div className="flex justify-between text-xs font-bold text-slate-900">
+                      <span>{r.studentName}</span>
+                      <span className="text-amber-500">{r.rating} ★</span>
+                    </div>
+                    <p className="text-xs text-slate-600 mt-1">{r.comment}</p>
+                  </div>
+                ))
+              )}
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-soft space-y-3">
-            <h3 className="font-display font-bold text-slate-900 text-base">
-              Student Reviews on Your Hostels ({ownerReviews.length})
-            </h3>
-            {ownerReviews.length === 0 ? (
-              <p className="text-xs text-slate-500">No student reviews yet.</p>
-            ) : (
-              ownerReviews.map((r) => (
-                <div key={r.id} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                  <div className="flex justify-between text-xs font-bold text-slate-900">
-                    <span>{r.studentName}</span>
-                    <span className="text-amber-500">{r.rating} ★</span>
-                  </div>
-                  <p className="text-xs text-slate-600 mt-1">{r.comment}</p>
-                </div>
-              ))
-            )}
-          </div>
+          <DpdpPrivacyPanel
+            currentUser={currentUser}
+            userEnquiries={ownerEnquiries}
+            ownerHostels={ownerHostels}
+            onUpdateProfile={onUpdateProfile}
+            onWithdrawKyc={async () => {
+              await onWithdrawKyc();
+              setDocForm((prev) => ({
+                ...prev,
+                ownerPhotoName: '',
+                ownerPhotoDataUrl: '',
+                residencePdfName: '',
+                residencePdfDataUrl: '',
+                idPdfName: '',
+                idPdfDataUrl: '',
+                managerAuthFileName: '',
+                managerAuthDataUrl: '',
+                consentGiven: false,
+              }));
+            }}
+            onEraseAccount={onEraseAccount}
+            onSubmitGrievance={onSubmitGrievance}
+            onOpenLegal={onOpenLegal}
+            showToast={showToast}
+          />
         </div>
       )}
     </div>

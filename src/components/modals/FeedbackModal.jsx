@@ -7,12 +7,13 @@ export default function FeedbackModal({ defaultUserType, defaultEmail, onSubmit,
   const [category, setCategory] = useState('Website Experience');
   const [message, setMessage] = useState('');
   const [email, setEmail] = useState(defaultEmail || '');
+  const [feedbackConsent, setFeedbackConsent] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!message.trim()) return;
-    onSubmit({ userType, rating, category, message, email });
+    if (!message.trim() || !feedbackConsent) return;
+    onSubmit({ userType, rating, category, message, email, dpdpConsent: true });
     setSubmitted(true);
   };
 
@@ -136,6 +137,20 @@ export default function FeedbackModal({ defaultUserType, defaultEmail, onSubmit,
                 className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 focus:bg-white focus:border-emerald-500 focus:outline-none"
               />
             </div>
+
+            <label className="flex items-start gap-2 text-[11px] text-slate-600 cursor-pointer">
+              <input
+                type="checkbox"
+                required
+                checked={feedbackConsent}
+                onChange={(e) => setFeedbackConsent(e.target.checked)}
+                className="mt-0.5 rounded border-slate-300 text-emerald-600"
+              />
+              <span>
+                I consent to WheresMyHostel processing this feedback (and optional email to follow
+                up if needed) per the DPDP Act 2023.
+              </span>
+            </label>
 
             <button
               type="submit"

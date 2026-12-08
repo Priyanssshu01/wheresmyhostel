@@ -80,9 +80,9 @@ export default function Footer({
                 <button
                   type="button"
                   onClick={onOpenLegal}
-                  className="hover:text-emerald-700 transition"
+                  className="hover:text-emerald-700 transition text-left"
                 >
-                  KYC Privacy & Zero-Brokerage Policy
+                  DPDP Privacy Notice & Grievance Officer
                 </button>
               </li>
             </ul>
@@ -121,7 +121,9 @@ export default function Footer({
 
         <div className="pt-6 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-3">
           <p>© {CURRENT_YEAR} {CONTACT_INFO.domain}. Built for Indian Students.</p>
-          <p>Contact: {CONTACT_INFO.phoneDisplay} • {CONTACT_INFO.email}</p>
+          <p>
+            DPDP Grievance Officer: {CONTACT_INFO.email} • {CONTACT_INFO.phoneDisplay}
+          </p>
         </div>
       </div>
     </footer>

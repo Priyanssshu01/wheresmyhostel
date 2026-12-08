@@ -7,6 +7,18 @@ export const CONTACT_INFO = {
   whatsappNumber: '917091554650',
 };
 
+export const DPDP_INFO = {
+  actName: 'Digital Personal Data Protection (DPDP) Act, 2023 & Rules',
+  fiduciaryName: 'WheresMyHostel.com',
+  grievanceOfficerTitle: 'Grievance & Data Protection Officer',
+  grievanceOfficerEmail: CONTACT_INFO.email,
+  grievanceOfficerPhone: CONTACT_INFO.phoneDisplay,
+  grievanceTimeline: 'Acknowledged within 48 hours; resolved within 30–90 days',
+  boardName: 'Data Protection Board of India (DPBI)',
+  breachNoticeWindow: 'Within 72 hours to DPBI and affected users',
+  auditLogRetention: 'Minimum 1 year for security & compliance audit logs',
+};
+
 export const ALL_FACILITIES = [
   'Wi-Fi',
   'Food',
@@ -108,10 +120,14 @@ export const FAQS = [
   },
   {
     q: 'Are owner identity PDFs visible to students or the public?',
-    a: 'Never. Owner Residence Certificates, photos, and Government ID PDFs are strictly confidential and accessible only to authorized WheresMyHostel Admins for KYC compliance.',
+    a: 'Never. Owner Residence Certificates, photos, and Government ID PDFs are strictly confidential under the DPDP Act 2023, accessible only to authorized WheresMyHostel Admins for KYC compliance, and purged upon retention limits or consent withdrawal.',
+  },
+  {
+    q: 'How can I download, correct, or delete my personal data under the DPDP Act?',
+    a: 'Sign in to your Student or Owner Portal and open the DPDP Privacy & Data Rights panel to export your data (JSON), correct profile details, withdraw consent, or permanently erase your account. You can also contact our Grievance Officer at wheresmyhostel@gmail.com or +91 7091554650.',
   },
   {
     q: 'How do I contact WheresMyHostel support?',
-    a: 'Reach our support team directly at wheresmyhostel@gmail.com or call +91 7091554650.',
+    a: 'Reach our support & Grievance desk directly at wheresmyhostel@gmail.com or call +91 7091554650.',
   },
 ];
