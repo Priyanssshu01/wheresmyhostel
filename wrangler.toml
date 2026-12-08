@@ -1,0 +1,10 @@
+name = "wheresmyhostel"
+compatibility_date = "2025-12-01"
+pages_build_output_dir = "dist"
+
+# Bind your Cloudflare D1 database in the Cloudflare Dashboard (Settings -> Functions -> D1 database bindings)
+# or uncomment and paste your database_id below for Wrangler CLI deploys:
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "wheresmyhostel_db"
+# database_id = "YOUR_CLOUDFLARE_D1_DATABASE_ID"

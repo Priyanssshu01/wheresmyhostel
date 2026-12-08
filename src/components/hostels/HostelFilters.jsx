@@ -1,0 +1,211 @@
+import React from 'react';
+import { SlidersHorizontal } from 'lucide-react';
+import { ALL_FACILITIES, MESS_PLAN_TYPES, SHARING_TYPES } from '../../data/mockData';
+import { formatINR } from '../../utils/formatters';
+
+export default function HostelFilters({
+  searchState,
+  setSearchState,
+  searchDistrict,
+  setSearchDistrict,
+  searchCity,
+  setSearchCity,
+  searchCollege,
+  setSearchCollege,
+  filterType,
+  setFilterType,
+  filterMessPlan,
+  setFilterMessPlan,
+  maxBudget,
+  setMaxBudget,
+  onlyAvailable,
+  setOnlyAvailable,
+  filterSharing,
+  setFilterSharing,
+  filterFacilities,
+  setFilterFacilities,
+  onResetFilters,
+}) {
+  const toggleFacility = (fac) => {
+    setFilterFacilities((prev) =>
+      prev.includes(fac) ? prev.filter((f) => f !== fac) : [...prev, fac]
+    );
+  };
+
+  return (
+    <aside className="space-y-6 bg-white border border-slate-200 rounded-3xl p-5 shadow-soft h-fit">
+      <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div className="flex items-center gap-2 font-bold text-slate-900 text-sm">
+          <SlidersHorizontal className="w-4 h-4 text-emerald-600" />
+          <span>Smart Filters</span>
+        </div>
+        <button
+          type="button"
+          onClick={onResetFilters}
+          className="text-xs text-emerald-700 hover:underline font-semibold"
+        >
+          Reset All
+        </button>
+      </div>
+
+      <div className="space-y-3">
+        <div>
+          <label className="text-xs text-slate-600 font-semibold">State</label>
+          <input
+            type="text"
+            value={searchState}
+            onChange={(e) => setSearchState(e.target.value)}
+            placeholder="Any State"
+            className="mt-1 w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-900 placeholder-slate-400 focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label className="text-xs text-slate-600 font-semibold">District</label>
+          <input
+            type="text"
+            value={searchDistrict}
+            onChange={(e) => setSearchDistrict(e.target.value)}
+            placeholder="e.g. Nadia, Kota, Pune"
+            className="mt-1 w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-900 placeholder-slate-400 focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label className="text-xs text-slate-600 font-semibold">City / Area</label>
+          <input
+            type="text"
+            value={searchCity}
+            onChange={(e) => setSearchCity(e.target.value)}
+            placeholder="e.g. Kalyani, New Delhi"
+            className="mt-1 w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-900 placeholder-slate-400 focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label className="text-xs text-slate-600 font-semibold">College / Coaching</label>
+          <input
+            type="text"
+            value={searchCollege}
+            onChange={(e) => setSearchCollege(e.target.value)}
+            placeholder="e.g. IISER, Allen, DU"
+            className="mt-1 w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-900 placeholder-slate-400 focus:outline-none"
+          />
+        </div>
+      </div>
+
+      <div>
+        <label className="text-xs text-slate-600 font-semibold block mb-2">Hostel Category</label>
+        <div className="grid grid-cols-2 gap-1.5">
+          {['All', 'Boys', 'Girls', 'Unisex'].map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setFilterType(t)}
+              className={`py-2 rounded-xl text-xs font-bold border transition ${
+                filterType === t
+                  ? 'bg-emerald-50 border-emerald-500 text-emerald-700'
+                  : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <label className="text-xs text-slate-600 font-semibold block mb-2">
+          Accommodation & Mess Plan
+        </label>
+        <select
+          value={filterMessPlan}
+          onChange={(e) => setFilterMessPlan(e.target.value)}
+          className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 font-medium focus:bg-white focus:border-emerald-500 focus:outline-none"
+        >
+          <option value="All">All Mess Plans (With or Without Food)</option>
+          {MESS_PLAN_TYPES.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <div className="flex justify-between text-xs mb-2">
+          <span className="text-slate-600 font-semibold">Max Monthly Room Rent</span>
+          <span className="text-emerald-700 font-extrabold tabular-nums">
+            {formatINR(maxBudget)}
+          </span>
+        </div>
+        <input
+          type="range"
+          min={3000}
+          max={25000}
+          step={500}
+          value={maxBudget}
+          onChange={(e) => setMaxBudget(Number(e.target.value))}
+          className="w-full wmh-slider cursor-pointer"
+        />
+        <div className="flex justify-between text-[10px] text-slate-400 mt-1 tabular-nums">
+          <span>₹3,000</span>
+          <span>₹25,000</span>
+        </div>
+      </div>
+
+      <label className="flex items-center gap-2.5 text-xs text-slate-700 font-semibold cursor-pointer p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+        <input
+          type="checkbox"
+          checked={onlyAvailable}
+          onChange={(e) => setOnlyAvailable(e.target.checked)}
+          className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+        />
+        <span>Only show vacant beds</span>
+      </label>
+
+      <div>
+        <label className="text-xs text-slate-600 font-semibold block mb-2">
+          Room Sharing Type
+        </label>
+        <select
+          value={filterSharing}
+          onChange={(e) => setFilterSharing(e.target.value)}
+          className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 font-medium focus:bg-white focus:border-emerald-500 focus:outline-none"
+        >
+          <option value="All">All Sharing Types</option>
+          {SHARING_TYPES.map((s) => (
+            <option key={s} value={s}>
+              {s} Sharing
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <label className="text-xs text-slate-600 font-semibold block mb-2">
+          Facilities & Amenities
+        </label>
+        <div className="flex flex-wrap gap-1.5">
+          {ALL_FACILITIES.map((fac) => {
+            const active = filterFacilities.includes(fac);
+            return (
+              <button
+                key={fac}
+                type="button"
+                onClick={() => toggleFacility(fac)}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
+                  active
+                    ? 'bg-emerald-600 border-emerald-600 text-white'
+                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300'
+                }`}
+              >
+                {fac}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </aside>
+  );
+}

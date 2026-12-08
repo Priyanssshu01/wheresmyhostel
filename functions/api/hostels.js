@@ -1,0 +1,113 @@
+import { jsonResponse } from './_utils';
+
+export async function onRequestPost({ request, env }) {
+  if (!env?.DB) {
+    return jsonResponse({ ok: false, error: 'Cloudflare D1 database binding missing.' }, 503);
+  }
+
+  try {
+    const body = await request.json();
+    const { action, hostel, hostelId, availableSeats, verificationStatus, adminName } = body;
+
+    if (action === 'upsert' && hostel) {
+      await env.DB.prepare(
+        `INSERT INTO hostels (
+          id, owner_id, owner_name, phone, whatsapp, email, name, type, state, district, city,
+          address, maps_url, coords_json, nearby_college, distance_km, total_seats, available_seats,
+          monthly_rent, security_deposit, mess_plan_type, food_charges, meal_type,
+          electricity_billing, electricity_unit_rate, electricity_fixed_charge,
+          curfew, video_tour_available, sharing_types_json, facilities_json, rules, description,
+          photos_json, verification_status, admin_rejection_reason, rating, review_count, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          name=excluded.name, type=excluded.type, state=excluded.state, district=excluded.district,
+          city=excluded.city, address=excluded.address, maps_url=excluded.maps_url,
+          nearby_college=excluded.nearby_college, distance_km=excluded.distance_km,
+          total_seats=excluded.total_seats, available_seats=excluded.available_seats,
+          monthly_rent=excluded.monthly_rent, security_deposit=excluded.security_deposit,
+          mess_plan_type=excluded.mess_plan_type, food_charges=excluded.food_charges,
+          meal_type=excluded.meal_type, electricity_billing=excluded.electricity_billing,
+          electricity_unit_rate=excluded.electricity_unit_rate,
+          electricity_fixed_charge=excluded.electricity_fixed_charge,
+          curfew=excluded.curfew, video_tour_available=excluded.video_tour_available,
+          sharing_types_json=excluded.sharing_types_json, facilities_json=excluded.facilities_json,
+          rules=excluded.rules, description=excluded.description, photos_json=excluded.photos_json,
+          verification_status=excluded.verification_status`
+      )
+        .bind(
+          hostel.id,
+          hostel.ownerId,
+          hostel.ownerName,
+          hostel.phone,
+          hostel.whatsapp || '',
+          hostel.email || '',
+          hostel.name,
+          hostel.type,
+          hostel.state,
+          hostel.district || '',
+          hostel.city,
+          hostel.address,
+          hostel.mapsUrl || '',
+          JSON.stringify(hostel.coords || { x: 50, y: 48 }),
+          hostel.nearbyCollege,
+          Number(hostel.distanceKm) || 0.5,
+          Number(hostel.totalSeats) || 0,
+          Number(hostel.availableSeats) || 0,
+          Number(hostel.monthlyRent) || 0,
+          Number(hostel.securityDeposit) || 0,
+          hostel.messPlanType || 'Room + Food Included',
+          Number(hostel.foodCharges) || 0,
+          hostel.mealType || '',
+          hostel.electricityBilling || 'Separate Sub-Meter (Actual Units)',
+          Number(hostel.electricityUnitRate) || 0,
+          Number(hostel.electricityFixedCharge) || 0,
+          hostel.curfew || '',
+          hostel.videoTourAvailable ? 1 : 0,
+          JSON.stringify(hostel.sharingTypes || []),
+          JSON.stringify(hostel.facilities || []),
+          hostel.rules || '',
+          hostel.description || '',
+          JSON.stringify(hostel.photos || []),
+          hostel.verificationStatus || 'Pending',
+          hostel.adminRejectionReason || '',
+          Number(hostel.rating) || 5.0,
+          Number(hostel.reviewCount) || 0,
+          hostel.createdAt || new Date().toISOString()
+        )
+        .run();
+
+      return jsonResponse({ ok: true });
+    }
+
+    if (action === 'update-seats') {
+      await env.DB.prepare('UPDATE hostels SET available_seats = ? WHERE id = ?')
+        .bind(Number(availableSeats) || 0, hostelId)
+        .run();
+      return jsonResponse({ ok: true });
+    }
+
+    if (action === 'moderate') {
+      await env.DB.prepare('UPDATE hostels SET verification_status = ? WHERE id = ?')
+        .bind(verificationStatus, hostelId)
+        .run();
+      await env.DB.prepare('INSERT INTO audit_logs (id, action, admin, timestamp) VALUES (?, ?, ?, ?)')
+        .bind(
+          `log-${Date.now()}`,
+          `Updated hostel (${hostelId}) status to ${verificationStatus}`,
+          adminName || 'WheresMyHostel Admin',
+          new Date().toISOString()
+        )
+        .run();
+      return jsonResponse({ ok: true });
+    }
+
+    if (action === 'delete') {
+      await env.DB.prepare('DELETE FROM hostels WHERE id = ?').bind(hostelId).run();
+      return jsonResponse({ ok: true });
+    }
+
+    return jsonResponse({ ok: false, error: 'Unsupported hostel action.' }, 400);
+  } catch (err) {
+    return jsonResponse({ ok: false, error: err.message }, 500);
+  }
+}

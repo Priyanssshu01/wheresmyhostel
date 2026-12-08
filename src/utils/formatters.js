@@ -1,0 +1,142 @@
+import { CONTACT_INFO } from '../data/mockData';
+
+/**
+ * Format numeric rupee amount in clean Indian numbering format (e.g., ₹11,500)
+ */
+export function formatINR(amount) {
+  const value = Number(amount) || 0;
+  return `₹${value.toLocaleString('en-IN')}`;
+}
+
+/**
+ * Resolve asset paths safely for Cloudflare Pages, localhost, and custom domains.
+ */
+export function assetUrl(relativePath) {
+  if (!relativePath) return '';
+  if (
+    relativePath.startsWith('http://') ||
+    relativePath.startsWith('https://') ||
+    relativePath.startsWith('data:') ||
+    relativePath.startsWith('blob:')
+  ) {
+    return relativePath;
+  }
+  const clean = relativePath.replace(/^\/+/, '');
+  const base = import.meta.env.BASE_URL || './';
+  return `${base.endsWith('/') ? base : `${base}/`}${clean}`;
+}
+
+/**
+ * Compute occupancy stats for live bed tracking badges and progress bars.
+ */
+export function getOccupancyStats(totalSeats, availableSeats) {
+  const total = Math.max(1, Number(totalSeats) || 1);
+  const available = Math.max(0, Math.min(total, Number(availableSeats) || 0));
+  const occupied = total - available;
+  const occupiedPercent = Math.round((occupied / total) * 100);
+
+  let status = 'available';
+  if (available === 0) status = 'full';
+  else if (available <= 5 || occupiedPercent >= 85) status = 'filling-fast';
+
+  return { total, available, occupied, occupiedPercent, status };
+}
+
+/**
+ * Human-readable label for electricity billing (always separate from room rent).
+ */
+export function getElectricitySummary(hostel) {
+  const mode = hostel.electricityBilling || 'Separate Sub-Meter (Actual Units)';
+  if (mode === 'Fixed Monthly Charge (Extra)' && Number(hostel.electricityFixedCharge) > 0) {
+    return `Separate: ${formatINR(hostel.electricityFixedCharge)}/mo fixed`;
+  }
+  if (mode === 'Separate Sub-Meter (Actual Units)' && Number(hostel.electricityUnitRate) > 0) {
+    return `Separate Sub-Meter (${formatINR(hostel.electricityUnitRate)}/unit)`;
+  }
+  if (mode === 'Shared Room Meter Split') {
+    return 'Separate: Shared room meter split';
+  }
+  return 'Charged separately per room meter';
+}
+
+/**
+ * Human-readable label for hostel mess/food configuration.
+ */
+export function getMessSummary(hostel) {
+  const plan = hostel.messPlanType || 'Room + Food Included';
+  const fee = Number(hostel.foodCharges) || 0;
+  if (plan === 'Room Only (No Food)') {
+    return 'Room Only (No Food / Mess)';
+  }
+  if (plan === 'Room + Optional Mess') {
+    return fee > 0 ? `Optional Mess (+${formatINR(fee)}/mo)` : 'Optional Mess Available';
+  }
+  return fee > 0 ? `Food Included (+${formatINR(fee)}/mo)` : 'Room + Food Included';
+}
+
+/**
+ * Transparent monthly and 1st-month move-in breakdown respecting mess plan & separate electricity.
+ */
+export function computeHostelCosts(hostel, includeOptionalMess = true) {
+  const monthlyRent = Number(hostel.monthlyRent) || 0;
+  const deposit = Number(hostel.securityDeposit) || 0;
+  const plan = hostel.messPlanType || 'Room + Food Included';
+  const rawFood = Number(hostel.foodCharges) || 0;
+
+  let messCost = 0;
+  if (plan === 'Room + Food Included') {
+    messCost = rawFood;
+  } else if (plan === 'Room + Optional Mess') {
+    messCost = includeOptionalMess ? rawFood : 0;
+  }
+
+  const fixedElec =
+    hostel.electricityBilling === 'Fixed Monthly Charge (Extra)'
+      ? Number(hostel.electricityFixedCharge) || 0
+      : 0;
+
+  const monthlyTotal = monthlyRent + messCost + fixedElec;
+  const moveInTotal = monthlyTotal + deposit;
+
+  return {
+    monthlyRent,
+    messPlanType: plan,
+    messCost,
+    fixedElec,
+    electricityLabel: getElectricitySummary(hostel),
+    monthlyTotal,
+    deposit,
+    moveInTotal,
+  };
+}
+
+/**
+ * Build pre-filled WhatsApp enquiry link directly to the verified hostel owner.
+ */
+export function buildWhatsAppOwnerUrl(hostel) {
+  const phone = String(hostel.whatsapp || hostel.phone || CONTACT_INFO.whatsappNumber).replace(
+    /\D/g,
+    ''
+  );
+  const message = `Hello ${hostel.ownerName}, I found "${hostel.name}" on ${CONTACT_INFO.domain} and would like to enquire about vacant seats (${hostel.availableSeats} currently listed).`;
+  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+}
+
+/**
+ * Build WhatsApp share link so students can quickly share a verified listing with parents.
+ */
+export function buildWhatsAppParentShareUrl(hostel) {
+  const costs = computeHostelCosts(hostel, true);
+  const text = [
+    `*Verified Hostel on ${CONTACT_INFO.domain}*`,
+    `Property: ${hostel.name} (${hostel.type})`,
+    `Location: ${hostel.city}, ${hostel.state} (${hostel.distanceKm} km from ${hostel.nearbyCollege})`,
+    `Room Rent: ${formatINR(costs.monthlyRent)}/mo`,
+    `Mess / Food: ${getMessSummary(hostel)}`,
+    `Electricity Bill: ${costs.electricityLabel}`,
+    `Refundable Deposit: ${formatINR(costs.deposit)} | Zero Brokerage`,
+    `Vacant Seats: ${hostel.availableSeats}/${hostel.totalSeats}`,
+  ].join('\n');
+
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}

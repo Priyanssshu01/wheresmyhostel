@@ -1,0 +1,382 @@
+import React, { useState } from 'react';
+import { X, ShieldCheck, Lock } from 'lucide-react';
+import { CONTACT_INFO } from '../../data/mockData';
+import { cloudAuth } from '../../services/cloudflareSync';
+
+async function hashLocalPassword(password) {
+  if (window.crypto?.subtle) {
+    const bytes = new TextEncoder().encode(String(password || ''));
+    const digest = await window.crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  return btoa(String(password || ''));
+}
+
+export default function AuthModal({
+  initialRole,
+  users,
+  setUsers,
+  onSuccess,
+  onClose,
+  showToast,
+  isCloudSync,
+}) {
+  const [role, setRole] = useState(initialRole || 'student');
+  const [mode, setMode] = useState('login');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState(initialRole === 'admin' ? CONTACT_INFO.email : '');
+  const [phone, setPhone] = useState('');
+  const [college, setCollege] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const localAdminExists = users.some((u) => u.role === 'admin');
+
+  const handleRoleSwitch = (nextRole) => {
+    setRole(nextRole);
+    if (nextRole === 'admin') {
+      setMode('login');
+      setEmail(CONTACT_INFO.email);
+    } else if (email === CONTACT_INFO.email) {
+      setEmail('');
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (mode === 'reset') {
+      showToast(
+        `Password reset assistance is handled via ${CONTACT_INFO.email} or ${CONTACT_INFO.phoneDisplay}.`
+      );
+      setMode('login');
+      return;
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail) return;
+
+    setSubmitting(true);
+    try {
+      if (isCloudSync) {
+        if (mode === 'signup' && role !== 'admin') {
+          if (phone.replace(/\D/g, '').length < 10) {
+            showToast('Enter a valid 10-digit Indian mobile number.', 'error');
+            setSubmitting(false);
+            return;
+          }
+          const res = await cloudAuth({
+            action: 'register',
+            name,
+            email: normalizedEmail,
+            phone,
+            password,
+            role,
+            college,
+          });
+          setUsers((prev) => [res.user, ...prev.filter((u) => u.id !== res.user.id)]);
+          onSuccess(res.user);
+          return;
+        }
+
+        const res = await cloudAuth({
+          action: 'login',
+          email: normalizedEmail,
+          password,
+          role,
+        });
+        setUsers((prev) => {
+          const exists = prev.some((u) => u.id === res.user.id);
+          return exists
+            ? prev.map((u) => (u.id === res.user.id ? res.user : u))
+            : [res.user, ...prev];
+        });
+        onSuccess(res.user);
+        return;
+      }
+
+      // Local persistence fallback when running locally before Cloudflare D1 is attached
+      const passwordHash = await hashLocalPassword(password);
+
+      if (role === 'admin') {
+        if (normalizedEmail !== CONTACT_INFO.email.toLowerCase()) {
+          showToast(`Admin sign-in requires ${CONTACT_INFO.email}.`, 'error');
+          setSubmitting(false);
+          return;
+        }
+        const existingAdmin = users.find((u) => u.role === 'admin');
+        if (!existingAdmin) {
+          if (password.length < 6) {
+            showToast('Choose an Admin passkey of at least 6 characters.', 'error');
+            setSubmitting(false);
+            return;
+          }
+          const newAdmin = {
+            id: 'admin-primary',
+            name: 'WheresMyHostel Admin',
+            email: CONTACT_INFO.email,
+            phone: CONTACT_INFO.phoneDisplay,
+            role: 'admin',
+            passwordHash,
+            phoneVerified: true,
+            verificationStatus: 'Verified',
+          };
+          setUsers((prev) => [newAdmin, ...prev]);
+          onSuccess(newAdmin);
+          return;
+        }
+
+        if (existingAdmin.passwordHash && existingAdmin.passwordHash !== passwordHash) {
+          showToast('Incorrect Admin passkey.', 'error');
+          setSubmitting(false);
+          return;
+        }
+        onSuccess(existingAdmin);
+        return;
+      }
+
+      if (mode === 'login') {
+        const matched = users.find(
+          (u) => u.role === role && u.email.toLowerCase() === normalizedEmail
+        );
+        if (!matched) {
+          showToast('No account found with this email for the selected role. Please sign up first.', 'error');
+          setSubmitting(false);
+          return;
+        }
+        if (matched.passwordHash && matched.passwordHash !== passwordHash) {
+          showToast('Incorrect password. Please try again.', 'error');
+          setSubmitting(false);
+          return;
+        }
+        onSuccess(matched);
+        return;
+      }
+
+      // Local signup
+      if (phone.replace(/\D/g, '').length < 10) {
+        showToast('Enter a valid 10-digit Indian mobile number.', 'error');
+        setSubmitting(false);
+        return;
+      }
+      if (password.length < 6) {
+        showToast('Password must be at least 6 characters.', 'error');
+        setSubmitting(false);
+        return;
+      }
+      const duplicate = users.find((u) => u.email.toLowerCase() === normalizedEmail);
+      if (duplicate) {
+        showToast('An account with this email already exists. Please Sign In.', 'error');
+        setSubmitting(false);
+        return;
+      }
+
+      const newUser = {
+        id: `${role}-${Date.now()}`,
+        name: name.trim(),
+        email: normalizedEmail,
+        phone: phone.trim(),
+        whatsapp: phone.trim(),
+        college: college.trim(),
+        role,
+        passwordHash,
+        phoneVerified: true,
+        verificationStatus: role === 'owner' ? 'Pending' : 'Active',
+        favorites: [],
+        documents: {},
+        createdAt: new Date().toISOString().split('T')[0],
+      };
+      setUsers((prev) => [newUser, ...prev]);
+      onSuccess(newUser);
+    } catch (err) {
+      showToast(err.message || 'Authentication failed.', 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 space-y-5 shadow-elevated my-auto">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="font-display text-lg font-extrabold text-slate-900">
+              {role === 'admin'
+                ? 'Admin Portal Authentication'
+                : mode === 'login'
+                ? 'Sign In to WheresMyHostel'
+                : mode === 'signup'
+                ? 'Create Account'
+                : 'Account Recovery'}
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">{CONTACT_INFO.domain}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-xl bg-slate-100 text-slate-500 hover:text-slate-900 transition"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-2xl">
+          {[
+            { id: 'student', label: 'Student' },
+            { id: 'owner', label: 'Hostel Owner' },
+            { id: 'admin', label: 'Admin' },
+          ].map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              onClick={() => handleRoleSwitch(r.id)}
+              className={`py-2 rounded-xl text-xs font-bold transition ${
+                role === r.id
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+
+        {role === 'admin' && !isCloudSync && !localAdminExists && (
+          <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900">
+            <Lock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <strong>First-Time Local Admin Setup:</strong> Enter a strong passkey (6+ characters)
+              for <strong>{CONTACT_INFO.email}</strong>. On Cloudflare Pages, set{' '}
+              <code>ADMIN_PASSKEY</code> in Environment Variables.
+            </div>
+          </div>
+        )}
+
+        {role === 'owner' && mode === 'signup' && (
+          <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-start gap-2 text-xs text-emerald-900">
+            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+            <span>
+              After signup, upload your <strong>Residence Certificate (Photo + PDF)</strong> for
+              temporary verification and any <strong>1 Gov ID in PDF</strong>.
+            </span>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-3.5">
+          {mode === 'signup' && role !== 'admin' && (
+            <div>
+              <label className="text-xs text-slate-700 font-semibold">Full Name *</label>
+              <input
+                required
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Enter your full name"
+                className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-900 focus:outline-none"
+              />
+            </div>
+          )}
+
+          <div>
+            <label className="text-xs text-slate-700 font-semibold">Email Address *</label>
+            <input
+              required
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder={role === 'admin' ? CONTACT_INFO.email : 'you@gmail.com'}
+              className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-900 focus:outline-none"
+            />
+          </div>
+
+          {mode === 'signup' && role !== 'admin' && (
+            <>
+              <div>
+                <label className="text-xs text-slate-700 font-semibold">Mobile Number *</label>
+                <input
+                  required
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+91 XXXXX XXXXX"
+                  className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-900 focus:outline-none"
+                />
+              </div>
+
+              {role === 'student' && (
+                <div>
+                  <label className="text-xs text-slate-700 font-semibold">
+                    College / Coaching Name
+                  </label>
+                  <input
+                    type="text"
+                    value={college}
+                    onChange={(e) => setCollege(e.target.value)}
+                    placeholder="e.g. Delhi University / Allen / IIT"
+                    className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-900 focus:outline-none"
+                  />
+                </div>
+              )}
+            </>
+          )}
+
+          {mode !== 'reset' && (
+            <div>
+              <label className="text-xs text-slate-700 font-semibold">
+                {role === 'admin' ? 'Admin Passkey *' : 'Password *'}
+              </label>
+              <input
+                required
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-900 focus:outline-none"
+              />
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full py-3 rounded-xl bg-slate-900 hover:bg-emerald-600 disabled:opacity-60 text-white font-extrabold text-xs transition shadow-sm"
+          >
+            {submitting
+              ? 'Processing...'
+              : role === 'admin'
+              ? !isCloudSync && !localAdminExists
+                ? 'Initialize Admin Account'
+                : 'Sign In to Admin Portal'
+              : mode === 'login'
+              ? `Sign In as ${role === 'owner' ? 'Owner' : 'Student'}`
+              : mode === 'signup'
+              ? 'Create Account'
+              : 'Request Recovery Help'}
+          </button>
+        </form>
+
+        {role !== 'admin' && (
+          <div className="flex items-center justify-between text-xs text-slate-500 pt-3 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}
+              className="text-emerald-700 hover:underline font-bold"
+            >
+              {mode === 'login' ? 'New here? Create an account' : 'Already registered? Sign In'}
+            </button>
+            {mode === 'login' && (
+              <button
+                type="button"
+                onClick={() => setMode('reset')}
+                className="hover:text-slate-900 font-medium"
+              >
+                Forgot password?
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,127 @@
+import React from 'react';
+import { ShieldCheck, Mail, Phone, MapPin, Cloud } from 'lucide-react';
+import BrandLogo from '../../assets/illustrations/BrandLogo';
+import { CONTACT_INFO } from '../../data/mockData';
+
+export default function Footer({
+  onNavigate,
+  onOpenOwnerAuth,
+  onOpenFeedback,
+  onOpenLegal,
+  isCloudSync,
+}) {
+  return (
+    <footer className="bg-slate-50 border-t border-slate-200 mt-20 pt-14 pb-24 sm:pb-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-10 pb-10 border-b border-slate-200">
+          <div className="md:col-span-2 space-y-4">
+            <BrandLogo />
+            <p className="text-slate-600 text-sm max-w-md leading-relaxed">
+              India’s student accommodation discovery platform connecting college students directly
+              with KYC-verified Hostel & PG owners. Zero brokerage, transparent room vs. mess
+              options, and clear separate electricity billing.
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800">
+                <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                <span>Zero Brokerage • Direct Owner Connect</span>
+              </div>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-[11px] font-semibold text-slate-600">
+                <Cloud className={`w-3.5 h-3.5 ${isCloudSync ? 'text-emerald-600' : 'text-slate-400'}`} />
+                <span>{isCloudSync ? 'Cloudflare Live Sync' : 'Local Browser Mode'}</span>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h4 className="text-slate-900 font-bold text-xs uppercase tracking-wider mb-4">
+              Platform
+            </h4>
+            <ul className="space-y-2.5 text-sm text-slate-600">
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('explore')}
+                  className="hover:text-emerald-700 transition"
+                >
+                  Explore Verified Hostels
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={onOpenOwnerAuth}
+                  className="hover:text-emerald-700 transition"
+                >
+                  Register Your Hostel / PG
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('admin-dashboard')}
+                  className="hover:text-emerald-700 transition"
+                >
+                  Admin Verification Portal
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={onOpenFeedback}
+                  className="hover:text-emerald-700 transition"
+                >
+                  Share Feedback / Report Issue
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={onOpenLegal}
+                  className="hover:text-emerald-700 transition"
+                >
+                  KYC Privacy & Zero-Brokerage Policy
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 className="text-slate-900 font-bold text-xs uppercase tracking-wider mb-4">
+              Contact & Helpdesk
+            </h4>
+            <ul className="space-y-2.5 text-sm text-slate-600">
+              <li>
+                <a
+                  href={`mailto:${CONTACT_INFO.email}`}
+                  className="flex items-center gap-2 hover:text-emerald-700 transition"
+                >
+                  <Mail className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>{CONTACT_INFO.email}</span>
+                </a>
+              </li>
+              <li>
+                <a
+                  href={CONTACT_INFO.phoneHref}
+                  className="flex items-center gap-2 hover:text-emerald-700 transition"
+                >
+                  <Phone className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>{CONTACT_INFO.phoneDisplay}</span>
+                </a>
+              </li>
+              <li className="flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>Pan-India Student Housing Network</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-3">
+          <p>© {new Date().getFullYear()} {CONTACT_INFO.domain}. Built for Indian Students.</p>
+          <p>Contact: {CONTACT_INFO.phoneDisplay} • {CONTACT_INFO.email}</p>
+        </div>
+      </div>
+    </footer>
+  );
+}

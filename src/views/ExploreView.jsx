@@ -1,0 +1,208 @@
+import React from 'react';
+import { ArrowUpDown, MapPin, Search, LayoutGrid, X } from 'lucide-react';
+import IndiaHubMap from '../assets/illustrations/IndiaHubMap';
+import HostelCard from '../components/hostels/HostelCard';
+import HostelFilters from '../components/hostels/HostelFilters';
+import EmptyState from '../components/common/EmptyState';
+import { formatINR } from '../utils/formatters';
+
+export default function ExploreView({
+  hostels,
+  allApprovedCount,
+  searchState,
+  setSearchState,
+  searchDistrict,
+  setSearchDistrict,
+  searchCity,
+  setSearchCity,
+  searchCollege,
+  setSearchCollege,
+  filterType,
+  setFilterType,
+  filterMessPlan,
+  setFilterMessPlan,
+  maxBudget,
+  setMaxBudget,
+  onlyAvailable,
+  setOnlyAvailable,
+  filterSharing,
+  setFilterSharing,
+  filterFacilities,
+  setFilterFacilities,
+  sortBy,
+  setSortBy,
+  exploreMode,
+  setExploreMode,
+  onOpenHostel,
+  currentUser,
+  onToggleFavorite,
+  compareIds,
+  onToggleCompare,
+  onResetFilters,
+  onOpenOwnerSignup,
+}) {
+  const activeFilterChips = [
+    searchState && { label: `State: ${searchState}`, clear: () => setSearchState('') },
+    searchDistrict && { label: `District: ${searchDistrict}`, clear: () => setSearchDistrict('') },
+    searchCity && { label: `City: ${searchCity}`, clear: () => setSearchCity('') },
+    searchCollege && { label: `College: ${searchCollege}`, clear: () => setSearchCollege('') },
+    filterType !== 'All' && { label: `Category: ${filterType}`, clear: () => setFilterType('All') },
+    filterMessPlan !== 'All' && {
+      label: filterMessPlan,
+      clear: () => setFilterMessPlan('All'),
+    },
+    maxBudget < 25000 && {
+      label: `Room ≤ ${formatINR(maxBudget)}`,
+      clear: () => setMaxBudget(25000),
+    },
+    onlyAvailable && { label: 'Vacant Beds Only', clear: () => setOnlyAvailable(false) },
+    filterSharing !== 'All' && {
+      label: `${filterSharing} Sharing`,
+      clear: () => setFilterSharing('All'),
+    },
+    ...filterFacilities.map((f) => ({
+      label: f,
+      clear: () => setFilterFacilities((prev) => prev.filter((item) => item !== f)),
+    })),
+  ].filter(Boolean);
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+        <div>
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900">
+            Explore Verified Hostels & PGs
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            Showing <strong className="text-emerald-700">{hostels.length}</strong> of{' '}
+            {allApprovedCount} admin-verified listings across India
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-sm">
+            <ArrowUpDown className="w-4 h-4 text-emerald-600" />
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="bg-transparent text-xs sm:text-sm text-slate-800 font-semibold focus:outline-none"
+            >
+              <option value="featured">Sort: Recommended</option>
+              <option value="rent-asc">Monthly Rent: Low to High</option>
+              <option value="distance-asc">Distance from College: Nearest</option>
+              <option value="rating-desc">Highest Student Rating</option>
+            </select>
+          </div>
+
+          <div className="flex items-center bg-slate-100 rounded-xl p-1">
+            <button
+              type="button"
+              onClick={() => setExploreMode('grid')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+                exploreMode === 'grid'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>List View</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setExploreMode('map')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+                exploreMode === 'map'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <MapPin className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Map View</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {activeFilterChips.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-slate-500">Active Filters:</span>
+          {activeFilterChips.map((chip) => (
+            <button
+              key={chip.label}
+              type="button"
+              onClick={chip.clear}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 transition"
+            >
+              <span>{chip.label}</span>
+              <X className="w-3 h-3" />
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+        <div className="lg:col-span-1">
+          <HostelFilters
+            searchState={searchState}
+            setSearchState={setSearchState}
+            searchDistrict={searchDistrict}
+            setSearchDistrict={setSearchDistrict}
+            searchCity={searchCity}
+            setSearchCity={setSearchCity}
+            searchCollege={searchCollege}
+            setSearchCollege={setSearchCollege}
+            filterType={filterType}
+            setFilterType={setFilterType}
+            filterMessPlan={filterMessPlan}
+            setFilterMessPlan={setFilterMessPlan}
+            maxBudget={maxBudget}
+            setMaxBudget={setMaxBudget}
+            onlyAvailable={onlyAvailable}
+            setOnlyAvailable={setOnlyAvailable}
+            filterSharing={filterSharing}
+            setFilterSharing={setFilterSharing}
+            filterFacilities={filterFacilities}
+            setFilterFacilities={setFilterFacilities}
+            onResetFilters={onResetFilters}
+          />
+        </div>
+
+        <div className="lg:col-span-3">
+          {exploreMode === 'map' ? (
+            <IndiaHubMap hostels={hostels} onOpenHostel={onOpenHostel} />
+          ) : hostels.length === 0 ? (
+            <EmptyState
+              icon={Search}
+              title={
+                allApprovedCount === 0
+                  ? 'No Verified Hostels Live Yet'
+                  : 'No verified hostels match your current filters'
+              }
+              description={
+                allApprovedCount === 0
+                  ? 'Owners can register, submit their Residence Certificate (Photo + PDF) and 1 Government ID PDF, and get approved in the Admin Portal.'
+                  : 'Try increasing your monthly budget slider or resetting city/mess/facility filters to view all verified hostels.'
+              }
+              actionLabel={allApprovedCount === 0 ? 'List Your Hostel Free' : 'Reset All Filters'}
+              onAction={allApprovedCount === 0 ? onOpenOwnerSignup : onResetFilters}
+            />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {hostels.map((h) => (
+                <HostelCard
+                  key={h.id}
+                  hostel={h}
+                  isFavorite={(currentUser?.favorites || []).includes(h.id)}
+                  onToggleFavorite={onToggleFavorite}
+                  isCompared={compareIds.includes(h.id)}
+                  onToggleCompare={onToggleCompare}
+                  onOpenHostel={onOpenHostel}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

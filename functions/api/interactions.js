@@ -1,0 +1,100 @@
+import { jsonResponse } from './_utils';
+
+export async function onRequestPost({ request, env }) {
+  if (!env?.DB) {
+    return jsonResponse({ ok: false, error: 'Cloudflare D1 database binding missing.' }, 503);
+  }
+
+  try {
+    const body = await request.json();
+    const { type } = body;
+
+    if (type === 'enquiry-create') {
+      const e = body.enquiry;
+      await env.DB.prepare(
+        `INSERT INTO enquiries (id, hostel_id, hostel_name, owner_id, student_id, student_name, student_phone, sharing_preference, visit_type, move_in_date, message, status, owner_reply, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+        .bind(
+          e.id,
+          e.hostelId,
+          e.hostelName,
+          e.ownerId,
+          e.studentId,
+          e.studentName,
+          e.studentPhone,
+          e.sharingPreference,
+          e.visitType || '',
+          e.moveInDate || '',
+          e.message || '',
+          e.status || 'Pending',
+          e.ownerReply || '',
+          e.createdAt
+        )
+        .run();
+      return jsonResponse({ ok: true });
+    }
+
+    if (type === 'enquiry-reply') {
+      const { enquiryId, status, ownerReply } = body;
+      await env.DB.prepare('UPDATE enquiries SET status = ?, owner_reply = ? WHERE id = ?')
+        .bind(status, ownerReply || '', enquiryId)
+        .run();
+      return jsonResponse({ ok: true });
+    }
+
+    if (type === 'review-create') {
+      const r = body.review;
+      await env.DB.prepare(
+        'INSERT INTO reviews (id, hostel_id, student_name, college, rating, comment, date) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      )
+        .bind(r.id, r.hostelId, r.studentName, r.college || '', Number(r.rating), r.comment, r.date)
+        .run();
+
+      await env.DB.prepare('UPDATE hostels SET rating = ?, review_count = ? WHERE id = ?')
+        .bind(Number(body.nextRating), Number(body.nextReviewCount), r.hostelId)
+        .run();
+      return jsonResponse({ ok: true });
+    }
+
+    if (type === 'feedback-create') {
+      const f = body.feedback;
+      await env.DB.prepare(
+        'INSERT INTO feedbacks (id, user_type, rating, category, message, email, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      )
+        .bind(
+          f.id,
+          f.userType,
+          Number(f.rating),
+          f.category,
+          f.message,
+          f.email || '',
+          f.status || 'New',
+          f.createdAt
+        )
+        .run();
+      return jsonResponse({ ok: true });
+    }
+
+    if (type === 'feedback-resolve') {
+      await env.DB.prepare('UPDATE feedbacks SET status = ? WHERE id = ?')
+        .bind('Resolved', body.feedbackId)
+        .run();
+      return jsonResponse({ ok: true });
+    }
+
+    if (type === 'contact-create') {
+      const c = body.contact;
+      await env.DB.prepare(
+        'INSERT INTO contact_messages (id, name, email, location_info, message, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      )
+        .bind(c.id, c.name, c.email, c.locationInfo, c.message, 'New', c.createdAt)
+        .run();
+      return jsonResponse({ ok: true });
+    }
+
+    return jsonResponse({ ok: false, error: 'Unsupported interaction type.' }, 400);
+  } catch (err) {
+    return jsonResponse({ ok: false, error: err.message }, 500);
+  }
+}

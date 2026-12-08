@@ -1,0 +1,617 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { MessageSquarePlus } from 'lucide-react';
+
+import { addCloudRecord, subscribeToCloudData } from './services/firebase';
+import {
+  INITIAL_AUDIT_LOGS,
+  INITIAL_ENQUIRIES,
+  INITIAL_FEEDBACK,
+  INITIAL_HOSTELS,
+  INITIAL_REVIEWS,
+  INITIAL_USERS,
+} from './data/mockData';
+import {
+  clearAllStoredState,
+  loadStoredState,
+  saveStoredState,
+} from './utils/storage';
+
+import Toast from './components/common/Toast';
+import Navbar from './components/layout/Navbar';
+import Footer from './components/layout/Footer';
+import CompareFloatingBar from './components/layout/CompareFloatingBar';
+
+import HostelDetailsModal from './components/hostels/HostelDetailsModal';
+import CompareModal from './components/hostels/CompareModal';
+import AuthModal from './components/modals/AuthModal';
+import FeedbackModal from './components/modals/FeedbackModal';
+import LegalModal from './components/modals/LegalModal';
+
+import HomeView from './views/HomeView';
+import ExploreView from './views/ExploreView';
+import StudentDashboardView from './views/StudentDashboardView';
+import OwnerDashboardView from './views/OwnerDashboardView';
+import AdminDashboardView from './views/AdminDashboardView';
+
+const HASH_TO_VIEW = {
+  '#/': 'home',
+  '#/explore': 'explore',
+  '#/student': 'student-dashboard',
+  '#/owner': 'owner-dashboard',
+  '#/admin': 'admin-dashboard',
+};
+
+const VIEW_TO_HASH = {
+  home: '#/',
+  explore: '#/explore',
+  'student-dashboard': '#/student',
+  'owner-dashboard': '#/owner',
+  'admin-dashboard': '#/admin',
+};
+
+function getInitialViewFromHash() {
+  const hash = window.location.hash;
+  return HASH_TO_VIEW[hash] || 'home';
+}
+
+export default function App() {
+  const [activeView, setActiveView] = useState(getInitialViewFromHash);
+  const [selectedHostelId, setSelectedHostelId] = useState(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authInitialRole, setAuthInitialRole] = useState('student');
+  const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
+  const [compareModalOpen, setCompareModalOpen] = useState(false);
+  const [legalModalOpen, setLegalModalOpen] = useState(false);
+
+  const [toast, setToast] = useState(null);
+  const showToast = (message, type = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => {
+      setToast((prev) => (prev?.message === message ? null : prev));
+    }, 4200);
+  };
+
+  const [currentUser, setCurrentUser] = useState(() => loadStoredState('currentUser', null));
+  const [users, setUsers] = useState(() => loadStoredState('users', INITIAL_USERS));
+  const [hostels, setHostels] = useState(() => loadStoredState('hostels', INITIAL_HOSTELS));
+  const [enquiries, setEnquiries] = useState(() =>
+    loadStoredState('enquiries', INITIAL_ENQUIRIES)
+  );
+  const [reviews, setReviews] = useState(() => loadStoredState('reviews', INITIAL_REVIEWS));
+  const [feedbacks, setFeedbacks] = useState(() =>
+    loadStoredState('feedbacks', INITIAL_FEEDBACK)
+  );
+  const [auditLogs, setAuditLogs] = useState(() =>
+    loadStoredState('auditLogs', INITIAL_AUDIT_LOGS)
+  );
+
+  // Search & Filter State
+  const [quickQuery, setQuickQuery] = useState('');
+  const [searchState, setSearchState] = useState('');
+  const [searchDistrict, setSearchDistrict] = useState('');
+  const [searchCity, setSearchCity] = useState('');
+  const [searchCollege, setSearchCollege] = useState('');
+  const [filterType, setFilterType] = useState('All');
+  const [maxBudget, setMaxBudget] = useState(25000);
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
+  const [filterSharing, setFilterSharing] = useState('All');
+  const [filterFacilities, setFilterFacilities] = useState([]);
+  const [sortBy, setSortBy] = useState('featured');
+  const [exploreMode, setExploreMode] = useState('grid');
+  const [compareIds, setCompareIds] = useState(['h-1', 'h-3']);
+
+  const navigateTo = (view) => {
+    setActiveView(view);
+    const nextHash = VIEW_TO_HASH[view] || '#/';
+    if (window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  useEffect(() => {
+    const onHashChange = () => setActiveView(getInitialViewFromHash());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  // Persist local demo state cleanly across page reloads
+  useEffect(() => saveStoredState('currentUser', currentUser), [currentUser]);
+  useEffect(() => saveStoredState('users', users), [users]);
+  useEffect(() => saveStoredState('hostels', hostels), [hostels]);
+  useEffect(() => saveStoredState('enquiries', enquiries), [enquiries]);
+  useEffect(() => saveStoredState('reviews', reviews), [reviews]);
+  useEffect(() => saveStoredState('feedbacks', feedbacks), [feedbacks]);
+  useEffect(() => saveStoredState('auditLogs', auditLogs), [auditLogs]);
+
+  // Optional Firebase Cloud Sync (dynamically loaded only if configured)
+  useEffect(() => {
+    let cleanup = () => {};
+    let active = true;
+
+    subscribeToCloudData({
+      onHostels: (cloudHostels) => {
+        if (!active) return;
+        setHostels((prev) => {
+          const demoOnly = prev.filter((h) => h.isDemo);
+          const merged = [...demoOnly];
+          cloudHostels.forEach((ch) => {
+            const idx = merged.findIndex((m) => m.id === ch.id);
+            if (idx >= 0) merged[idx] = ch;
+            else merged.unshift(ch);
+          });
+          return merged;
+        });
+      },
+      onFeedbacks: (cloudFb) => {
+        if (!active) return;
+        setFeedbacks((prev) => {
+          const ids = new Set(prev.map((p) => p.id));
+          const fresh = cloudFb.filter((c) => !ids.has(c.id));
+          return [...fresh, ...prev];
+        });
+      },
+    }).then((unsub) => {
+      if (active) cleanup = unsub;
+      else unsub();
+    });
+
+    return () => {
+      active = false;
+      cleanup();
+    };
+  }, []);
+
+  const approvedHostels = useMemo(
+    () => hostels.filter((h) => h.verificationStatus === 'Verified'),
+    [hostels]
+  );
+
+  const filteredHostels = useMemo(() => {
+    const q = quickQuery.trim().toLowerCase();
+    let list = approvedHostels.filter((h) => {
+      const matchQuick =
+        !q ||
+        h.name.toLowerCase().includes(q) ||
+        h.city.toLowerCase().includes(q) ||
+        h.state.toLowerCase().includes(q) ||
+        (h.district || '').toLowerCase().includes(q) ||
+        h.nearbyCollege.toLowerCase().includes(q);
+      const matchState =
+        !searchState.trim() ||
+        h.state.toLowerCase().includes(searchState.trim().toLowerCase());
+      const matchDistrict =
+        !searchDistrict.trim() ||
+        (h.district || '').toLowerCase().includes(searchDistrict.trim().toLowerCase());
+      const matchCity =
+        !searchCity.trim() ||
+        h.city.toLowerCase().includes(searchCity.trim().toLowerCase()) ||
+        h.address.toLowerCase().includes(searchCity.trim().toLowerCase());
+      const matchCollege =
+        !searchCollege.trim() ||
+        h.nearbyCollege.toLowerCase().includes(searchCollege.trim().toLowerCase()) ||
+        h.name.toLowerCase().includes(searchCollege.trim().toLowerCase());
+      const matchType = filterType === 'All' || h.type === filterType;
+      const matchBudget = h.monthlyRent <= maxBudget;
+      const matchSeats = !onlyAvailable || h.availableSeats > 0;
+      const matchSharing =
+        filterSharing === 'All' || (h.sharingTypes && h.sharingTypes.includes(filterSharing));
+      const matchFacilities =
+        filterFacilities.length === 0 ||
+        filterFacilities.every((f) => h.facilities && h.facilities.includes(f));
+
+      return (
+        matchQuick &&
+        matchState &&
+        matchDistrict &&
+        matchCity &&
+        matchCollege &&
+        matchType &&
+        matchBudget &&
+        matchSeats &&
+        matchSharing &&
+        matchFacilities
+      );
+    });
+
+    if (sortBy === 'rent-asc') {
+      list = [...list].sort((a, b) => a.monthlyRent - b.monthlyRent);
+    } else if (sortBy === 'distance-asc') {
+      list = [...list].sort((a, b) => a.distanceKm - b.distanceKm);
+    } else if (sortBy === 'rating-desc') {
+      list = [...list].sort((a, b) => b.rating - a.rating);
+    }
+    return list;
+  }, [
+    approvedHostels,
+    quickQuery,
+    searchState,
+    searchDistrict,
+    searchCity,
+    searchCollege,
+    filterType,
+    maxBudget,
+    onlyAvailable,
+    filterSharing,
+    filterFacilities,
+    sortBy,
+  ]);
+
+  const selectedHostel = useMemo(
+    () => hostels.find((h) => h.id === selectedHostelId) || null,
+    [hostels, selectedHostelId]
+  );
+
+  const compareHostels = useMemo(
+    () => hostels.filter((h) => compareIds.includes(h.id)),
+    [hostels, compareIds]
+  );
+
+  const handleToggleFavorite = (hostelId) => {
+    if (!currentUser) {
+      setAuthInitialRole('student');
+      setAuthModalOpen(true);
+      showToast('Please sign in as a Student to save favourite hostels.', 'info');
+      return;
+    }
+    if (currentUser.role !== 'student') {
+      showToast('Switch to a Student account to save favourites.', 'info');
+      return;
+    }
+    const existing = currentUser.favorites || [];
+    const updatedFavs = existing.includes(hostelId)
+      ? existing.filter((id) => id !== hostelId)
+      : [...existing, hostelId];
+    const updatedUser = { ...currentUser, favorites: updatedFavs };
+    setCurrentUser(updatedUser);
+    setUsers((prev) => prev.map((u) => (u.id === currentUser.id ? updatedUser : u)));
+    showToast(
+      existing.includes(hostelId) ? 'Removed from Saved Favourites' : 'Saved to Favourites!'
+    );
+  };
+
+  const handleToggleCompare = (hostelId) => {
+    setCompareIds((prev) => {
+      if (prev.includes(hostelId)) return prev.filter((id) => id !== hostelId);
+      if (prev.length >= 3) {
+        showToast('You can compare up to 3 hostels side-by-side.', 'info');
+        return prev;
+      }
+      return [...prev, hostelId];
+    });
+  };
+
+  const handleDemoLogin = (role) => {
+    const found = users.find((u) => u.role === role);
+    if (found) {
+      setCurrentUser(found);
+      setAuthModalOpen(false);
+      if (role === 'owner') navigateTo('owner-dashboard');
+      else if (role === 'admin') navigateTo('admin-dashboard');
+      else navigateTo('student-dashboard');
+      showToast(`Signed in as ${found.name} (${role.toUpperCase()})`);
+    }
+  };
+
+  const handleLogout = () => {
+    setCurrentUser(null);
+    navigateTo('home');
+    showToast('Logged out securely.');
+  };
+
+  const handleSubmitEnquiry = async (enquiryPayload) => {
+    const newEnquiry = {
+      id: `enq-${Date.now()}`,
+      ...enquiryPayload,
+      status: 'Pending',
+      ownerReply: '',
+      createdAt: new Date().toISOString().split('T')[0],
+    };
+    setEnquiries((prev) => [newEnquiry, ...prev]);
+    await addCloudRecord('enquiries', newEnquiry);
+    showToast('Enquiry & seat request sent directly to the verified owner!');
+  };
+
+  const handleSubmitReview = (hostelId, rating, comment) => {
+    const newRev = {
+      id: `rev-${Date.now()}`,
+      hostelId,
+      studentName: currentUser?.name || 'Verified Student',
+      college: currentUser?.college || 'Student',
+      rating: Number(rating),
+      comment,
+      date: new Date().toISOString().split('T')[0],
+    };
+    setReviews((prev) => [newRev, ...prev]);
+    setHostels((prev) =>
+      prev.map((h) => {
+        if (h.id !== hostelId) return h;
+        const totalScore = h.rating * h.reviewCount + Number(rating);
+        const newCount = h.reviewCount + 1;
+        return {
+          ...h,
+          reviewCount: newCount,
+          rating: Number((totalScore / newCount).toFixed(1)),
+        };
+      })
+    );
+    showToast('Thank you! Your review is now live.');
+  };
+
+  const handleFeedbackSubmit = async (fbData) => {
+    const record = {
+      id: `fb-${Date.now()}`,
+      ...fbData,
+      status: 'New',
+      createdAt: new Date().toISOString().split('T')[0],
+    };
+    setFeedbacks((prev) => [record, ...prev]);
+    await addCloudRecord('feedbacks', record);
+  };
+
+  const handleResetFilters = () => {
+    setQuickQuery('');
+    setSearchState('');
+    setSearchDistrict('');
+    setSearchCity('');
+    setSearchCollege('');
+    setFilterType('All');
+    setMaxBudget(25000);
+    setOnlyAvailable(false);
+    setFilterSharing('All');
+    setFilterFacilities([]);
+  };
+
+  const handleResetDemoData = () => {
+    clearAllStoredState();
+    setCurrentUser(null);
+    setUsers(INITIAL_USERS);
+    setHostels(INITIAL_HOSTELS);
+    setEnquiries(INITIAL_ENQUIRIES);
+    setReviews(INITIAL_REVIEWS);
+    setFeedbacks(INITIAL_FEEDBACK);
+    setAuditLogs(INITIAL_AUDIT_LOGS);
+    handleResetFilters();
+    navigateTo('home');
+    showToast('Demo data restored to clean defaults.');
+  };
+
+  const studentEnquiriesCount = currentUser
+    ? enquiries.filter((e) => e.studentId === currentUser.id).length
+    : 0;
+
+  return (
+    <div className="min-h-screen bg-white text-slate-900 font-sans flex flex-col">
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
+
+      <Navbar
+        activeView={activeView}
+        onNavigate={navigateTo}
+        currentUser={currentUser}
+        enquiriesCount={studentEnquiriesCount}
+        onOpenAuth={(role) => {
+          setAuthInitialRole(role);
+          setAuthModalOpen(true);
+        }}
+        onLogout={handleLogout}
+        quickQuery={quickQuery}
+        onQuickSearch={setQuickQuery}
+      />
+
+      <main className="flex-1">
+        {activeView === 'home' && (
+          <HomeView
+            approvedHostels={approvedHostels}
+            reviews={reviews}
+            searchState={searchState}
+            setSearchState={setSearchState}
+            searchDistrict={searchDistrict}
+            setSearchDistrict={setSearchDistrict}
+            searchCity={searchCity}
+            setSearchCity={setSearchCity}
+            searchCollege={searchCollege}
+            setSearchCollege={setSearchCollege}
+            filterType={filterType}
+            setFilterType={setFilterType}
+            maxBudget={maxBudget}
+            setMaxBudget={setMaxBudget}
+            onSearchSubmit={() => navigateTo('explore')}
+            onSelectCity={(city, district, state) => {
+              setSearchCity(city);
+              setSearchDistrict(district);
+              setSearchState(state);
+              navigateTo('explore');
+            }}
+            onOpenHostel={(id) => setSelectedHostelId(id)}
+            currentUser={currentUser}
+            onToggleFavorite={handleToggleFavorite}
+            compareIds={compareIds}
+            onToggleCompare={handleToggleCompare}
+            onOpenOwnerSignup={() => {
+              setAuthInitialRole('owner');
+              setAuthModalOpen(true);
+            }}
+            onDemoLogin={handleDemoLogin}
+          />
+        )}
+
+        {activeView === 'explore' && (
+          <ExploreView
+            hostels={filteredHostels}
+            allApprovedCount={approvedHostels.length}
+            searchState={searchState}
+            setSearchState={setSearchState}
+            searchDistrict={searchDistrict}
+            setSearchDistrict={setSearchDistrict}
+            searchCity={searchCity}
+            setSearchCity={setSearchCity}
+            searchCollege={searchCollege}
+            setSearchCollege={setSearchCollege}
+            filterType={filterType}
+            setFilterType={setFilterType}
+            maxBudget={maxBudget}
+            setMaxBudget={setMaxBudget}
+            onlyAvailable={onlyAvailable}
+            setOnlyAvailable={setOnlyAvailable}
+            filterSharing={filterSharing}
+            setFilterSharing={setFilterSharing}
+            filterFacilities={filterFacilities}
+            setFilterFacilities={setFilterFacilities}
+            sortBy={sortBy}
+            setSortBy={setSortBy}
+            exploreMode={exploreMode}
+            setExploreMode={setExploreMode}
+            onOpenHostel={(id) => setSelectedHostelId(id)}
+            currentUser={currentUser}
+            onToggleFavorite={handleToggleFavorite}
+            compareIds={compareIds}
+            onToggleCompare={handleToggleCompare}
+            onResetFilters={handleResetFilters}
+          />
+        )}
+
+        {activeView === 'owner-dashboard' && (
+          <OwnerDashboardView
+            currentUser={currentUser}
+            setCurrentUser={setCurrentUser}
+            setUsers={setUsers}
+            hostels={hostels}
+            setHostels={setHostels}
+            enquiries={enquiries}
+            setEnquiries={setEnquiries}
+            reviews={reviews}
+            showToast={showToast}
+            onOpenAuth={() => {
+              setAuthInitialRole('owner');
+              setAuthModalOpen(true);
+            }}
+          />
+        )}
+
+        {activeView === 'student-dashboard' && (
+          <StudentDashboardView
+            currentUser={currentUser}
+            hostels={approvedHostels}
+            enquiries={enquiries}
+            onToggleFavorite={handleToggleFavorite}
+            onOpenHostel={(id) => setSelectedHostelId(id)}
+            onExplore={() => navigateTo('explore')}
+            onOpenAuth={() => {
+              setAuthInitialRole('student');
+              setAuthModalOpen(true);
+            }}
+            compareIds={compareIds}
+            onToggleCompare={handleToggleCompare}
+          />
+        )}
+
+        {activeView === 'admin-dashboard' && (
+          <AdminDashboardView
+            currentUser={currentUser}
+            users={users}
+            setUsers={setUsers}
+            hostels={hostels}
+            setHostels={setHostels}
+            enquiries={enquiries}
+            feedbacks={feedbacks}
+            setFeedbacks={setFeedbacks}
+            auditLogs={auditLogs}
+            setAuditLogs={setAuditLogs}
+            showToast={showToast}
+            onOpenAuth={() => {
+              setAuthInitialRole('admin');
+              setAuthModalOpen(true);
+            }}
+          />
+        )}
+      </main>
+
+      <CompareFloatingBar
+        count={compareIds.length}
+        onOpenCompare={() => setCompareModalOpen(true)}
+        onClear={() => setCompareIds([])}
+      />
+
+      <button
+        type="button"
+        onClick={() => setFeedbackModalOpen(true)}
+        className="fixed bottom-4 right-4 z-40 flex items-center gap-2 px-4 py-3 rounded-full bg-slate-900 hover:bg-emerald-600 text-white font-bold text-xs sm:text-sm shadow-elevated transition transform hover:scale-105"
+      >
+        <MessageSquarePlus className="w-4 h-4" />
+        <span>Feedback</span>
+      </button>
+
+      {selectedHostel && (
+        <HostelDetailsModal
+          hostel={selectedHostel}
+          reviews={reviews.filter((r) => r.hostelId === selectedHostel.id)}
+          currentUser={currentUser}
+          isFavorite={(currentUser?.favorites || []).includes(selectedHostel.id)}
+          onToggleFavorite={() => handleToggleFavorite(selectedHostel.id)}
+          onClose={() => setSelectedHostelId(null)}
+          onSubmitEnquiry={handleSubmitEnquiry}
+          onSubmitReview={handleSubmitReview}
+          onRequireAuth={() => {
+            setAuthInitialRole('student');
+            setAuthModalOpen(true);
+          }}
+          showToast={showToast}
+        />
+      )}
+
+      {compareModalOpen && (
+        <CompareModal
+          hostels={compareHostels}
+          onClose={() => setCompareModalOpen(false)}
+          onRemove={(id) => setCompareIds((prev) => prev.filter((item) => item !== id))}
+          onSelectHostel={(id) => {
+            setCompareModalOpen(false);
+            setSelectedHostelId(id);
+          }}
+        />
+      )}
+
+      {authModalOpen && (
+        <AuthModal
+          initialRole={authInitialRole}
+          users={users}
+          setUsers={setUsers}
+          onSuccess={(user) => {
+            setCurrentUser(user);
+            setAuthModalOpen(false);
+            if (user.role === 'owner') navigateTo('owner-dashboard');
+            else if (user.role === 'admin') navigateTo('admin-dashboard');
+            else navigateTo('student-dashboard');
+            showToast(`Welcome, ${user.name}!`);
+          }}
+          onDemoLogin={handleDemoLogin}
+          onClose={() => setAuthModalOpen(false)}
+          showToast={showToast}
+        />
+      )}
+
+      {feedbackModalOpen && (
+        <FeedbackModal
+          defaultUserType={currentUser?.role === 'owner' ? 'Owner' : 'Student'}
+          defaultEmail={currentUser?.email || ''}
+          onSubmit={handleFeedbackSubmit}
+          onClose={() => setFeedbackModalOpen(false)}
+        />
+      )}
+
+      {legalModalOpen && <LegalModal onClose={() => setLegalModalOpen(false)} />}
+
+      <Footer
+        onNavigate={navigateTo}
+        onOpenOwnerAuth={() => {
+          setAuthInitialRole('owner');
+          setAuthModalOpen(true);
+        }}
+        onDemoLogin={handleDemoLogin}
+        onOpenFeedback={() => setFeedbackModalOpen(true)}
+        onOpenLegal={() => setLegalModalOpen(true)}
+        onResetDemoData={handleResetDemoData}
+      />
+    </div>
+  );
+}
