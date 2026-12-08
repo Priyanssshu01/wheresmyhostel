@@ -1,20 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { MessageSquarePlus } from 'lucide-react';
 
-import { addCloudRecord, subscribeToCloudData } from './services/firebase';
 import {
-  INITIAL_AUDIT_LOGS,
-  INITIAL_ENQUIRIES,
-  INITIAL_FEEDBACK,
-  INITIAL_HOSTELS,
-  INITIAL_REVIEWS,
-  INITIAL_USERS,
-} from './data/mockData';
-import {
-  clearAllStoredState,
-  loadStoredState,
-  saveStoredState,
-} from './utils/storage';
+  checkCloudflareSyncHealth,
+  cloudAuth,
+  cloudInteractionAction,
+  fetchSyncedState,
+} from './services/cloudflareSync';
+import { loadStoredState, saveStoredState } from './utils/storage';
 
 import Toast from './components/common/Toast';
 import Navbar from './components/layout/Navbar';
@@ -50,8 +43,7 @@ const VIEW_TO_HASH = {
 };
 
 function getInitialViewFromHash() {
-  const hash = window.location.hash;
-  return HASH_TO_VIEW[hash] || 'home';
+  return HASH_TO_VIEW[window.location.hash] || 'home';
 }
 
 export default function App() {
@@ -62,28 +54,26 @@ export default function App() {
   const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
   const [compareModalOpen, setCompareModalOpen] = useState(false);
   const [legalModalOpen, setLegalModalOpen] = useState(false);
+  const [isCloudSync, setIsCloudSync] = useState(false);
 
   const [toast, setToast] = useState(null);
-  const showToast = (message, type = 'success') => {
+  const showToast = useCallback((message, type = 'success') => {
     setToast({ message, type });
     setTimeout(() => {
       setToast((prev) => (prev?.message === message ? null : prev));
     }, 4200);
-  };
+  }, []);
 
   const [currentUser, setCurrentUser] = useState(() => loadStoredState('currentUser', null));
-  const [users, setUsers] = useState(() => loadStoredState('users', INITIAL_USERS));
-  const [hostels, setHostels] = useState(() => loadStoredState('hostels', INITIAL_HOSTELS));
-  const [enquiries, setEnquiries] = useState(() =>
-    loadStoredState('enquiries', INITIAL_ENQUIRIES)
+  const [users, setUsers] = useState(() => loadStoredState('users', []));
+  const [hostels, setHostels] = useState(() => loadStoredState('hostels', []));
+  const [enquiries, setEnquiries] = useState(() => loadStoredState('enquiries', []));
+  const [reviews, setReviews] = useState(() => loadStoredState('reviews', []));
+  const [feedbacks, setFeedbacks] = useState(() => loadStoredState('feedbacks', []));
+  const [contactMessages, setContactMessages] = useState(() =>
+    loadStoredState('contactMessages', [])
   );
-  const [reviews, setReviews] = useState(() => loadStoredState('reviews', INITIAL_REVIEWS));
-  const [feedbacks, setFeedbacks] = useState(() =>
-    loadStoredState('feedbacks', INITIAL_FEEDBACK)
-  );
-  const [auditLogs, setAuditLogs] = useState(() =>
-    loadStoredState('auditLogs', INITIAL_AUDIT_LOGS)
-  );
+  const [auditLogs, setAuditLogs] = useState(() => loadStoredState('auditLogs', []));
 
   // Search & Filter State
   const [quickQuery, setQuickQuery] = useState('');
@@ -92,13 +82,14 @@ export default function App() {
   const [searchCity, setSearchCity] = useState('');
   const [searchCollege, setSearchCollege] = useState('');
   const [filterType, setFilterType] = useState('All');
+  const [filterMessPlan, setFilterMessPlan] = useState('All');
   const [maxBudget, setMaxBudget] = useState(25000);
   const [onlyAvailable, setOnlyAvailable] = useState(false);
   const [filterSharing, setFilterSharing] = useState('All');
   const [filterFacilities, setFilterFacilities] = useState([]);
   const [sortBy, setSortBy] = useState('featured');
   const [exploreMode, setExploreMode] = useState('grid');
-  const [compareIds, setCompareIds] = useState(['h-1', 'h-3']);
+  const [compareIds, setCompareIds] = useState([]);
 
   const navigateTo = (view) => {
     setActiveView(view);
@@ -115,52 +106,77 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  // Persist local demo state cleanly across page reloads
-  useEffect(() => saveStoredState('currentUser', currentUser), [currentUser]);
-  useEffect(() => saveStoredState('users', users), [users]);
-  useEffect(() => saveStoredState('hostels', hostels), [hostels]);
-  useEffect(() => saveStoredState('enquiries', enquiries), [enquiries]);
-  useEffect(() => saveStoredState('reviews', reviews), [reviews]);
-  useEffect(() => saveStoredState('feedbacks', feedbacks), [feedbacks]);
-  useEffect(() => saveStoredState('auditLogs', auditLogs), [auditLogs]);
-
-  // Optional Firebase Cloud Sync (dynamically loaded only if configured)
+  // Detect Cloudflare Pages Functions + D1 backend on startup
   useEffect(() => {
-    let cleanup = () => {};
     let active = true;
-
-    subscribeToCloudData({
-      onHostels: (cloudHostels) => {
-        if (!active) return;
-        setHostels((prev) => {
-          const demoOnly = prev.filter((h) => h.isDemo);
-          const merged = [...demoOnly];
-          cloudHostels.forEach((ch) => {
-            const idx = merged.findIndex((m) => m.id === ch.id);
-            if (idx >= 0) merged[idx] = ch;
-            else merged.unshift(ch);
-          });
-          return merged;
-        });
-      },
-      onFeedbacks: (cloudFb) => {
-        if (!active) return;
-        setFeedbacks((prev) => {
-          const ids = new Set(prev.map((p) => p.id));
-          const fresh = cloudFb.filter((c) => !ids.has(c.id));
-          return [...fresh, ...prev];
-        });
-      },
-    }).then((unsub) => {
-      if (active) cleanup = unsub;
-      else unsub();
+    checkCloudflareSyncHealth().then((healthy) => {
+      if (active) setIsCloudSync(healthy);
     });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const currentUserId = currentUser?.id || '';
+  const currentUserRole = currentUser?.role || '';
+
+  // Pull live state from Cloudflare D1 when cloud sync is active
+  useEffect(() => {
+    if (!isCloudSync) return;
+    let active = true;
+    const scope = currentUserRole === 'admin' ? 'admin' : 'public';
+
+    fetchSyncedState({ scope, userId: currentUserId })
+      .then((data) => {
+        if (!active || !data?.ok) return;
+        setHostels(data.hostels || []);
+        setReviews(data.reviews || []);
+
+        if (scope === 'admin') {
+          setUsers(data.users || []);
+          setEnquiries(data.enquiries || []);
+          setFeedbacks(data.feedbacks || []);
+          setContactMessages(data.contactMessages || []);
+          setAuditLogs(data.auditLogs || []);
+        } else if (currentUserId) {
+          setEnquiries(data.enquiries || []);
+          if (data.currentUser) {
+            setCurrentUser(data.currentUser);
+          }
+        }
+      })
+      .catch((err) => {
+        console.warn('Cloudflare state sync failed; continuing with local state.', err);
+      });
 
     return () => {
       active = false;
-      cleanup();
     };
-  }, []);
+  }, [isCloudSync, currentUserId, currentUserRole]);
+
+  // Persist current session and local browser mode state
+  useEffect(() => saveStoredState('currentUser', currentUser), [currentUser]);
+  useEffect(() => {
+    if (!isCloudSync) saveStoredState('users', users);
+  }, [isCloudSync, users]);
+  useEffect(() => {
+    if (!isCloudSync) saveStoredState('hostels', hostels);
+  }, [isCloudSync, hostels]);
+  useEffect(() => {
+    if (!isCloudSync) saveStoredState('enquiries', enquiries);
+  }, [isCloudSync, enquiries]);
+  useEffect(() => {
+    if (!isCloudSync) saveStoredState('reviews', reviews);
+  }, [isCloudSync, reviews]);
+  useEffect(() => {
+    if (!isCloudSync) saveStoredState('feedbacks', feedbacks);
+  }, [isCloudSync, feedbacks]);
+  useEffect(() => {
+    if (!isCloudSync) saveStoredState('contactMessages', contactMessages);
+  }, [isCloudSync, contactMessages]);
+  useEffect(() => {
+    if (!isCloudSync) saveStoredState('auditLogs', auditLogs);
+  }, [isCloudSync, auditLogs]);
 
   const approvedHostels = useMemo(
     () => hostels.filter((h) => h.verificationStatus === 'Verified'),
@@ -192,6 +208,9 @@ export default function App() {
         h.nearbyCollege.toLowerCase().includes(searchCollege.trim().toLowerCase()) ||
         h.name.toLowerCase().includes(searchCollege.trim().toLowerCase());
       const matchType = filterType === 'All' || h.type === filterType;
+      const matchMessPlan =
+        filterMessPlan === 'All' ||
+        (h.messPlanType || 'Room + Food Included') === filterMessPlan;
       const matchBudget = h.monthlyRent <= maxBudget;
       const matchSeats = !onlyAvailable || h.availableSeats > 0;
       const matchSharing =
@@ -207,6 +226,7 @@ export default function App() {
         matchCity &&
         matchCollege &&
         matchType &&
+        matchMessPlan &&
         matchBudget &&
         matchSeats &&
         matchSharing &&
@@ -230,6 +250,7 @@ export default function App() {
     searchCity,
     searchCollege,
     filterType,
+    filterMessPlan,
     maxBudget,
     onlyAvailable,
     filterSharing,
@@ -247,7 +268,7 @@ export default function App() {
     [hostels, compareIds]
   );
 
-  const handleToggleFavorite = (hostelId) => {
+  const handleToggleFavorite = async (hostelId) => {
     if (!currentUser) {
       setAuthInitialRole('student');
       setAuthModalOpen(true);
@@ -265,6 +286,20 @@ export default function App() {
     const updatedUser = { ...currentUser, favorites: updatedFavs };
     setCurrentUser(updatedUser);
     setUsers((prev) => prev.map((u) => (u.id === currentUser.id ? updatedUser : u)));
+
+    if (isCloudSync) {
+      try {
+        await cloudAuth({
+          action: 'update-favorites',
+          userId: currentUser.id,
+          favorites: updatedFavs,
+        });
+      } catch (err) {
+        showToast(err.message || 'Could not sync favourites to cloud.', 'error');
+        return;
+      }
+    }
+
     showToast(
       existing.includes(hostelId) ? 'Removed from Saved Favourites' : 'Saved to Favourites!'
     );
@@ -279,18 +314,6 @@ export default function App() {
       }
       return [...prev, hostelId];
     });
-  };
-
-  const handleDemoLogin = (role) => {
-    const found = users.find((u) => u.role === role);
-    if (found) {
-      setCurrentUser(found);
-      setAuthModalOpen(false);
-      if (role === 'owner') navigateTo('owner-dashboard');
-      else if (role === 'admin') navigateTo('admin-dashboard');
-      else navigateTo('student-dashboard');
-      showToast(`Signed in as ${found.name} (${role.toUpperCase()})`);
-    }
   };
 
   const handleLogout = () => {
@@ -308,11 +331,28 @@ export default function App() {
       createdAt: new Date().toISOString().split('T')[0],
     };
     setEnquiries((prev) => [newEnquiry, ...prev]);
-    await addCloudRecord('enquiries', newEnquiry);
+
+    if (isCloudSync) {
+      try {
+        await cloudInteractionAction({ type: 'enquiry-create', enquiry: newEnquiry });
+      } catch (err) {
+        showToast(err.message || 'Failed to sync enquiry.', 'error');
+        return;
+      }
+    }
+
     showToast('Enquiry & seat request sent directly to the verified owner!');
   };
 
-  const handleSubmitReview = (hostelId, rating, comment) => {
+  const handleSubmitReview = async (hostelId, rating, comment) => {
+    const target = hostels.find((h) => h.id === hostelId);
+    const prevCount = Number(target?.reviewCount) || 0;
+    const prevRating = Number(target?.rating) || 5;
+    const nextReviewCount = prevCount + 1;
+    const nextRating = Number(
+      ((prevRating * prevCount + Number(rating)) / nextReviewCount).toFixed(1)
+    );
+
     const newRev = {
       id: `rev-${Date.now()}`,
       hostelId,
@@ -322,19 +362,28 @@ export default function App() {
       comment,
       date: new Date().toISOString().split('T')[0],
     };
+
     setReviews((prev) => [newRev, ...prev]);
     setHostels((prev) =>
-      prev.map((h) => {
-        if (h.id !== hostelId) return h;
-        const totalScore = h.rating * h.reviewCount + Number(rating);
-        const newCount = h.reviewCount + 1;
-        return {
-          ...h,
-          reviewCount: newCount,
-          rating: Number((totalScore / newCount).toFixed(1)),
-        };
-      })
+      prev.map((h) =>
+        h.id === hostelId ? { ...h, reviewCount: nextReviewCount, rating: nextRating } : h
+      )
     );
+
+    if (isCloudSync) {
+      try {
+        await cloudInteractionAction({
+          type: 'review-create',
+          review: newRev,
+          nextRating,
+          nextReviewCount,
+        });
+      } catch (err) {
+        showToast(err.message || 'Failed to sync review.', 'error');
+        return;
+      }
+    }
+
     showToast('Thank you! Your review is now live.');
   };
 
@@ -346,7 +395,35 @@ export default function App() {
       createdAt: new Date().toISOString().split('T')[0],
     };
     setFeedbacks((prev) => [record, ...prev]);
-    await addCloudRecord('feedbacks', record);
+
+    if (isCloudSync) {
+      try {
+        await cloudInteractionAction({ type: 'feedback-create', feedback: record });
+      } catch (err) {
+        showToast(err.message || 'Failed to submit feedback.', 'error');
+      }
+    }
+  };
+
+  const handleContactSubmit = async (contactData) => {
+    const record = {
+      id: `msg-${Date.now()}`,
+      ...contactData,
+      status: 'New',
+      createdAt: new Date().toISOString().split('T')[0],
+    };
+    setContactMessages((prev) => [record, ...prev]);
+
+    if (isCloudSync) {
+      try {
+        await cloudInteractionAction({ type: 'contact-create', contact: record });
+      } catch (err) {
+        showToast(err.message || 'Failed to send message.', 'error');
+        return;
+      }
+    }
+
+    showToast('Message received! Our helpdesk team will respond shortly.');
   };
 
   const handleResetFilters = () => {
@@ -356,24 +433,20 @@ export default function App() {
     setSearchCity('');
     setSearchCollege('');
     setFilterType('All');
+    setFilterMessPlan('All');
     setMaxBudget(25000);
     setOnlyAvailable(false);
     setFilterSharing('All');
     setFilterFacilities([]);
   };
 
-  const handleResetDemoData = () => {
-    clearAllStoredState();
-    setCurrentUser(null);
-    setUsers(INITIAL_USERS);
-    setHostels(INITIAL_HOSTELS);
-    setEnquiries(INITIAL_ENQUIRIES);
-    setReviews(INITIAL_REVIEWS);
-    setFeedbacks(INITIAL_FEEDBACK);
-    setAuditLogs(INITIAL_AUDIT_LOGS);
-    handleResetFilters();
-    navigateTo('home');
-    showToast('Demo data restored to clean defaults.');
+  const openOwnerSignup = () => {
+    if (currentUser?.role === 'owner') {
+      navigateTo('owner-dashboard');
+    } else {
+      setAuthInitialRole('owner');
+      setAuthModalOpen(true);
+    }
   };
 
   const studentEnquiriesCount = currentUser
@@ -427,11 +500,8 @@ export default function App() {
             onToggleFavorite={handleToggleFavorite}
             compareIds={compareIds}
             onToggleCompare={handleToggleCompare}
-            onOpenOwnerSignup={() => {
-              setAuthInitialRole('owner');
-              setAuthModalOpen(true);
-            }}
-            onDemoLogin={handleDemoLogin}
+            onOpenOwnerSignup={openOwnerSignup}
+            onSubmitContact={handleContactSubmit}
           />
         )}
 
@@ -449,6 +519,8 @@ export default function App() {
             setSearchCollege={setSearchCollege}
             filterType={filterType}
             setFilterType={setFilterType}
+            filterMessPlan={filterMessPlan}
+            setFilterMessPlan={setFilterMessPlan}
             maxBudget={maxBudget}
             setMaxBudget={setMaxBudget}
             onlyAvailable={onlyAvailable}
@@ -467,6 +539,7 @@ export default function App() {
             compareIds={compareIds}
             onToggleCompare={handleToggleCompare}
             onResetFilters={handleResetFilters}
+            onOpenOwnerSignup={openOwnerSignup}
           />
         )}
 
@@ -485,6 +558,7 @@ export default function App() {
               setAuthInitialRole('owner');
               setAuthModalOpen(true);
             }}
+            isCloudSync={isCloudSync}
           />
         )}
 
@@ -515,6 +589,7 @@ export default function App() {
             enquiries={enquiries}
             feedbacks={feedbacks}
             setFeedbacks={setFeedbacks}
+            contactMessages={contactMessages}
             auditLogs={auditLogs}
             setAuditLogs={setAuditLogs}
             showToast={showToast}
@@ -522,6 +597,7 @@ export default function App() {
               setAuthInitialRole('admin');
               setAuthModalOpen(true);
             }}
+            isCloudSync={isCloudSync}
           />
         )}
       </main>
@@ -584,9 +660,9 @@ export default function App() {
             else navigateTo('student-dashboard');
             showToast(`Welcome, ${user.name}!`);
           }}
-          onDemoLogin={handleDemoLogin}
           onClose={() => setAuthModalOpen(false)}
           showToast={showToast}
+          isCloudSync={isCloudSync}
         />
       )}
 
@@ -603,14 +679,10 @@ export default function App() {
 
       <Footer
         onNavigate={navigateTo}
-        onOpenOwnerAuth={() => {
-          setAuthInitialRole('owner');
-          setAuthModalOpen(true);
-        }}
-        onDemoLogin={handleDemoLogin}
+        onOpenOwnerAuth={openOwnerSignup}
         onOpenFeedback={() => setFeedbackModalOpen(true)}
         onOpenLegal={() => setLegalModalOpen(true)}
-        onResetDemoData={handleResetDemoData}
+        isCloudSync={isCloudSync}
       />
     </div>
   );
