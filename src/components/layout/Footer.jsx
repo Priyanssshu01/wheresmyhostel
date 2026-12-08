@@ -3,6 +3,8 @@ import { ShieldCheck, Mail, Phone, MapPin, Cloud } from 'lucide-react';
 import BrandLogo from '../../assets/illustrations/BrandLogo';
 import { CONTACT_INFO } from '../../data/mockData';
 
+const CURRENT_YEAR = new Date().getFullYear();
+
 export default function Footer({
   onNavigate,
   onOpenOwnerAuth,
@@ -118,7 +120,7 @@ export default function Footer({
         </div>
 
         <div className="pt-6 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-3">
-          <p>© {new Date().getFullYear()} {CONTACT_INFO.domain}. Built for Indian Students.</p>
+          <p>© {CURRENT_YEAR} {CONTACT_INFO.domain}. Built for Indian Students.</p>
           <p>Contact: {CONTACT_INFO.phoneDisplay} • {CONTACT_INFO.email}</p>
         </div>
       </div>
