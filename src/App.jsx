@@ -30,13 +30,17 @@ import LegalModal from './components/modals/LegalModal';
 
 import HomeView from './views/HomeView';
 import ExploreView from './views/ExploreView';
+import ForOwnersView from './views/ForOwnersView';
 import StudentDashboardView from './views/StudentDashboardView';
 import OwnerDashboardView from './views/OwnerDashboardView';
 import AdminDashboardView from './views/AdminDashboardView';
+import { OWNER_PAGE_SEO } from './config/ownerOfferConfig';
 
 const HASH_TO_VIEW = {
   '#/': 'home',
   '#/explore': 'explore',
+  '#/for-owners': 'for-owners',
+  '#/owners': 'for-owners',
   '#/student': 'student-dashboard',
   '#/owner': 'owner-dashboard',
   '#/admin': 'admin-dashboard',
@@ -45,10 +49,31 @@ const HASH_TO_VIEW = {
 const VIEW_TO_HASH = {
   home: '#/',
   explore: '#/explore',
+  'for-owners': '#/for-owners',
   'student-dashboard': '#/student',
   'owner-dashboard': '#/owner',
   'admin-dashboard': '#/admin',
 };
+
+const DEFAULT_SEO = {
+  title: 'WheresMyHostel.com — Verified Student Hostels & PGs Across India',
+  description:
+    'Find document-verified student hostels and PGs near your college in India. Live vacant seat tracking, transparent rent and mess breakdown, and 0% brokerage at wheresmyhostel.com.',
+  ogTitle: 'WheresMyHostel.com — Find Your Hostel, Find Your Home',
+  ogDescription:
+    'Zero brokerage student hostel & PG discovery platform with Govt ID & PAN verified owners across India.',
+  ogUrl: 'https://wheresmyhostel.com',
+};
+
+function upsertMetaTag(attrName, attrValue, content) {
+  let tag = document.head.querySelector(`meta[${attrName}="${attrValue}"]`);
+  if (!tag) {
+    tag = document.createElement('meta');
+    tag.setAttribute(attrName, attrValue);
+    document.head.appendChild(tag);
+  }
+  tag.setAttribute('content', content);
+}
 
 function getInitialViewFromHash() {
   return HASH_TO_VIEW[window.location.hash] || 'home';
@@ -114,6 +139,17 @@ export default function App() {
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
+
+  useEffect(() => {
+    const seo = activeView === 'for-owners' ? OWNER_PAGE_SEO : DEFAULT_SEO;
+    document.title = seo.title;
+    upsertMetaTag('name', 'description', seo.description);
+    upsertMetaTag('property', 'og:title', seo.ogTitle);
+    upsertMetaTag('property', 'og:description', seo.ogDescription);
+    upsertMetaTag('property', 'og:url', seo.ogUrl);
+    upsertMetaTag('property', 'og:type', 'website');
+    upsertMetaTag('property', 'og:site_name', 'WheresMyHostel.com');
+  }, [activeView]);
 
   // Detect Cloudflare Pages Functions + D1 backend on startup
   useEffect(() => {
@@ -444,6 +480,24 @@ export default function App() {
     showToast('Message received! Our helpdesk team will respond shortly.');
   };
 
+  const handleOwnerApplicationSubmit = async (applicationData) => {
+    const record = {
+      id: `msg-${Date.now()}`,
+      ...applicationData,
+      status: 'Owner Application',
+      createdAt: new Date().toISOString().split('T')[0],
+    };
+    setContactMessages((prev) => [record, ...prev]);
+
+    if (isCloudSync) {
+      try {
+        await cloudInteractionAction({ type: 'contact-create', contact: record });
+      } catch (err) {
+        console.warn('Cloud sync failed for owner application record.', err);
+      }
+    }
+  };
+
   const handleUpdateProfile = async ({ name, phone, college }) => {
     if (!currentUser) return;
     let updatedUser = {
@@ -664,7 +718,17 @@ export default function App() {
             compareIds={compareIds}
             onToggleCompare={handleToggleCompare}
             onOpenOwnerSignup={openOwnerSignup}
+            onOpenForOwners={() => navigateTo('for-owners')}
             onSubmitContact={handleContactSubmit}
+            onOpenLegal={() => setLegalModalOpen(true)}
+          />
+        )}
+
+        {activeView === 'for-owners' && (
+          <ForOwnersView
+            showToast={showToast}
+            onSubmitOwnerApplication={handleOwnerApplicationSubmit}
+            onOpenOwnerPortal={openOwnerSignup}
             onOpenLegal={() => setLegalModalOpen(true)}
           />
         )}

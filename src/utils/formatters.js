@@ -140,3 +140,24 @@ export function buildWhatsAppParentShareUrl(hostel) {
 
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
+
+/**
+ * Sanitize numeric text inputs cleanly so '0' clears instead of sticking on backspace.
+ */
+export function sanitizeNumericInput(rawValue, allowDecimal = false) {
+  const str = String(rawValue ?? '');
+  if (!allowDecimal) {
+    const digits = str.replace(/[^\d]/g, '');
+    if (!digits) return '';
+    return digits.replace(/^0+(?=\d)/, '');
+  }
+  const cleaned = str.replace(/[^\d.]/g, '');
+  if (!cleaned) return '';
+  const dotIdx = cleaned.indexOf('.');
+  if (dotIdx === -1) {
+    return cleaned.replace(/^0+(?=\d)/, '');
+  }
+  const intPart = cleaned.slice(0, dotIdx).replace(/^0+(?=\d)/, '') || '0';
+  const decPart = cleaned.slice(dotIdx + 1).replace(/\./g, '');
+  return `${intPart}.${decPart}`;
+}

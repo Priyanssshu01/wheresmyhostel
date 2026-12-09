@@ -4,6 +4,7 @@ import {
   Building2,
   Heart,
   ShieldCheck,
+  Sparkles,
   LogOut,
   Menu,
   X,
@@ -24,7 +25,7 @@ export default function Navbar({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const navLinkClass = (isActive) =>
-    `px-3.5 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-1.5 ${
+    `px-3.5 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-1.5 whitespace-nowrap ${
       isActive
         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
@@ -79,6 +80,15 @@ export default function Navbar({
           >
             <Compass className="w-4 h-4 text-emerald-600" />
             <span>Explore Hostels</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => goTo('for-owners')}
+            className={navLinkClass(activeView === 'for-owners')}
+          >
+            <Sparkles className="w-4 h-4 text-emerald-600" />
+            <span>For Owners</span>
           </button>
 
           <button
@@ -188,6 +198,17 @@ export default function Navbar({
             className="block w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
             Explore Hostels
+          </button>
+          <button
+            type="button"
+            onClick={() => goTo('for-owners')}
+            className={`block w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-semibold ${
+              activeView === 'for-owners'
+                ? 'text-emerald-700 bg-emerald-50'
+                : 'text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            For Owners (Pricing &amp; Guarantee)
           </button>
           <button
             type="button"

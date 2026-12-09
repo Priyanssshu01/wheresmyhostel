@@ -52,6 +52,15 @@ export default function Footer({
               <li>
                 <button
                   type="button"
+                  onClick={() => onNavigate('for-owners')}
+                  className="hover:text-emerald-700 transition font-semibold text-slate-700"
+                >
+                  For Owners (Pricing &amp; Guarantee)
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
                   onClick={onOpenOwnerAuth}
                   className="hover:text-emerald-700 transition"
                 >

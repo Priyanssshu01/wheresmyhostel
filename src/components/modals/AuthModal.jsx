@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { X, ShieldCheck, Lock } from 'lucide-react';
+import { X, ShieldCheck } from 'lucide-react';
 import { CONTACT_INFO } from '../../data/mockData';
 import { cloudAuth } from '../../services/cloudflareSync';
+
+const ADMIN_PASSKEY_SHA256 = 'a6afcb787110efa7bc80f281c6191d2e87868ebaf49be105b4431613c88f8499';
 
 async function hashLocalPassword(password) {
   if (window.crypto?.subtle) {
@@ -27,23 +29,20 @@ export default function AuthModal({
   const [role, setRole] = useState(initialRole || 'student');
   const [mode, setMode] = useState('login');
   const [name, setName] = useState('');
-  const [email, setEmail] = useState(initialRole === 'admin' ? CONTACT_INFO.email : '');
+  const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [college, setCollege] = useState('');
   const [password, setPassword] = useState('');
   const [dpdpConsent, setDpdpConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const localAdminExists = users.some((u) => u.role === 'admin');
-
   const handleRoleSwitch = (nextRole) => {
     setRole(nextRole);
     setDpdpConsent(false);
     if (nextRole === 'admin') {
       setMode('login');
-      setEmail(CONTACT_INFO.email);
-    } else if (email === CONTACT_INFO.email) {
       setEmail('');
+      setPassword('');
     }
   };
 
@@ -110,39 +109,35 @@ export default function AuthModal({
       const passwordHash = await hashLocalPassword(password);
 
       if (role === 'admin') {
-        if (normalizedEmail !== CONTACT_INFO.email.toLowerCase()) {
-          showToast(`Admin sign-in requires ${CONTACT_INFO.email}.`, 'error');
+        if (
+          normalizedEmail !== CONTACT_INFO.email.toLowerCase() ||
+          passwordHash !== ADMIN_PASSKEY_SHA256
+        ) {
+          showToast('Invalid admin email or passkey.', 'error');
           setSubmitting(false);
           return;
         }
         const existingAdmin = users.find((u) => u.role === 'admin');
-        if (!existingAdmin) {
-          if (password.length < 6) {
-            showToast('Choose an Admin passkey of at least 6 characters.', 'error');
-            setSubmitting(false);
-            return;
-          }
-          const newAdmin = {
-            id: 'admin-primary',
-            name: 'WheresMyHostel Admin',
-            email: CONTACT_INFO.email,
-            phone: CONTACT_INFO.phoneDisplay,
-            role: 'admin',
-            passwordHash,
-            phoneVerified: true,
-            verificationStatus: 'Verified',
-          };
-          setUsers((prev) => [newAdmin, ...prev]);
-          onSuccess(newAdmin);
-          return;
-        }
-
-        if (existingAdmin.passwordHash && existingAdmin.passwordHash !== passwordHash) {
-          showToast('Incorrect Admin passkey.', 'error');
-          setSubmitting(false);
-          return;
-        }
-        onSuccess(existingAdmin);
+        const adminAccount = existingAdmin
+          ? {
+              ...existingAdmin,
+              email: CONTACT_INFO.email,
+              passwordHash: ADMIN_PASSKEY_SHA256,
+              phoneVerified: true,
+              verificationStatus: 'Verified',
+            }
+          : {
+              id: 'admin-primary',
+              name: 'WheresMyHostel Admin',
+              email: CONTACT_INFO.email,
+              phone: CONTACT_INFO.phoneDisplay,
+              role: 'admin',
+              passwordHash: ADMIN_PASSKEY_SHA256,
+              phoneVerified: true,
+              verificationStatus: 'Verified',
+            };
+        setUsers((prev) => [adminAccount, ...prev.filter((u) => u.role !== 'admin')]);
+        onSuccess(adminAccount);
         return;
       }
 
@@ -259,17 +254,6 @@ export default function AuthModal({
           ))}
         </div>
 
-        {role === 'admin' && !isCloudSync && !localAdminExists && (
-          <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900">
-            <Lock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-            <div>
-              <strong>First-Time Local Admin Setup:</strong> Enter a strong passkey (6+ characters)
-              for <strong>{CONTACT_INFO.email}</strong>. On Cloudflare Pages, set{' '}
-              <code>ADMIN_PASSKEY</code> in Environment Variables.
-            </div>
-          </div>
-        )}
-
         {role === 'owner' && mode === 'signup' && (
           <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-start gap-2 text-xs text-emerald-900">
             <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -302,7 +286,7 @@ export default function AuthModal({
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder={role === 'admin' ? CONTACT_INFO.email : 'you@gmail.com'}
+              placeholder={role === 'admin' ? 'Enter admin email' : 'you@gmail.com'}
               className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-900 focus:outline-none"
             />
           </div>
@@ -397,9 +381,7 @@ export default function AuthModal({
             {submitting
               ? 'Processing...'
               : role === 'admin'
-              ? !isCloudSync && !localAdminExists
-                ? 'Initialize Admin Account'
-                : 'Sign In to Admin Portal'
+              ? 'Sign In to Admin Portal'
               : mode === 'login'
               ? `Sign In as ${role === 'owner' ? 'Owner' : 'Student'}`
               : mode === 'signup'

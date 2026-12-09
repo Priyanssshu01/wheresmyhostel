@@ -1,7 +1,15 @@
 import React from 'react';
 import { SlidersHorizontal } from 'lucide-react';
-import { StateSelectOptions, CitySelectOptions } from '../common/StateCityOptions';
-import { findLocationByPincode, getCitiesForState } from '../../data/indiaLocations';
+import {
+  StateSelectOptions,
+  DistrictSelectOptions,
+  CitySelectOptions,
+} from '../common/StateCityOptions';
+import {
+  findLocationByPincode,
+  getCitiesForState,
+  getDistrictsForState,
+} from '../../data/indiaLocations';
 import { ALL_FACILITIES, MESS_PLAN_TYPES, SHARING_TYPES } from '../../data/mockData';
 import { formatINR } from '../../utils/formatters';
 
@@ -40,11 +48,35 @@ export default function HostelFilters({
 
   const handleStateChange = (nextState) => {
     setSearchState(nextState);
+    if (nextState && searchDistrict) {
+      const validDistrict = getDistrictsForState(nextState).some(
+        (d) => d.name.toLowerCase() === searchDistrict.toLowerCase()
+      );
+      if (!validDistrict) setSearchDistrict('');
+    }
     if (nextState && searchCity) {
-      const valid = getCitiesForState(nextState).some(
+      const validCity = getCitiesForState(nextState).some(
         (c) => c.name.toLowerCase() === searchCity.toLowerCase()
       );
-      if (!valid) setSearchCity('');
+      if (!validCity) setSearchCity('');
+    }
+  };
+
+  const handleDistrictChange = (nextDistrict) => {
+    setSearchDistrict(nextDistrict);
+    let activeState = searchState;
+    if (nextDistrict && !activeState) {
+      const match = getDistrictsForState('').find((d) => d.name === nextDistrict);
+      if (match) {
+        activeState = match.state;
+        setSearchState(match.state);
+      }
+    }
+    if (nextDistrict && searchCity) {
+      const validCity = getCitiesForState(activeState, nextDistrict).some(
+        (c) => c.name.toLowerCase() === searchCity.toLowerCase()
+      );
+      if (!validCity) setSearchCity('');
     }
   };
 
@@ -66,7 +98,7 @@ export default function HostelFilters({
 
       <div className="space-y-3">
         <div>
-          <label className="text-xs text-slate-600 font-semibold">State / UT (36)</label>
+          <label className="text-xs text-slate-600 font-semibold">State / UT</label>
           <select
             value={searchState}
             onChange={(e) => handleStateChange(e.target.value)}
@@ -77,21 +109,52 @@ export default function HostelFilters({
         </div>
 
         <div>
-          <label className="text-xs text-slate-600 font-semibold">City / Town (with PIN)</label>
+          <label className="text-xs text-slate-600 font-semibold">District</label>
+          <select
+            value={searchDistrict}
+            onChange={(e) => handleDistrictChange(e.target.value)}
+            className="mt-1 w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-900 focus:outline-none"
+          >
+            <DistrictSelectOptions stateName={searchState} emptyLabel="All Districts" />
+          </select>
+        </div>
+
+        <div>
+          <label className="text-xs text-slate-600 font-semibold">City / Town</label>
           <select
             value={searchCity}
             onChange={(e) => {
               const nextCity = e.target.value;
               setSearchCity(nextCity);
-              if (nextCity && !searchState) {
-                const match = getCitiesForState('').find((c) => c.name === nextCity);
-                if (match) setSearchState(match.state);
+              if (nextCity) {
+                const match = getCitiesForState(searchState).find((c) => c.name === nextCity);
+                if (match) {
+                  if (!searchState) setSearchState(match.state);
+                  if (!searchDistrict && match.district) setSearchDistrict(match.district);
+                }
               }
             }}
             className="mt-1 w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-900 focus:outline-none"
           >
-            <CitySelectOptions stateName={searchState} emptyLabel="All Cities" />
+            <CitySelectOptions
+              stateName={searchState}
+              districtName={searchDistrict}
+              emptyLabel="All Cities"
+            />
           </select>
+        </div>
+
+        <div>
+          <label className="text-xs text-slate-600 font-semibold">
+            College / Coaching (Type Yourself)
+          </label>
+          <input
+            type="text"
+            value={searchCollege}
+            onChange={(e) => setSearchCollege(e.target.value)}
+            placeholder="Enter college or coaching name"
+            className="mt-1 w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-900 placeholder-slate-400 focus:outline-none"
+          />
         </div>
 
         <div>
@@ -112,28 +175,6 @@ export default function HostelFilters({
                 : `Region: ${pinHint.state}`}
             </div>
           )}
-        </div>
-
-        <div>
-          <label className="text-xs text-slate-600 font-semibold">District / Area</label>
-          <input
-            type="text"
-            value={searchDistrict}
-            onChange={(e) => setSearchDistrict(e.target.value)}
-            placeholder="e.g. Nadia, Kota, Pune"
-            className="mt-1 w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-900 placeholder-slate-400 focus:outline-none"
-          />
-        </div>
-
-        <div>
-          <label className="text-xs text-slate-600 font-semibold">College / Coaching</label>
-          <input
-            type="text"
-            value={searchCollege}
-            onChange={(e) => setSearchCollege(e.target.value)}
-            placeholder="e.g. IISER, Allen, DU"
-            className="mt-1 w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-900 placeholder-slate-400 focus:outline-none"
-          />
         </div>
       </div>
 

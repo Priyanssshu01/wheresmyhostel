@@ -27,12 +27,21 @@ import {
   cloudKycAction,
 } from '../services/cloudflareSync';
 import { readAndCompressImageFile, readPdfFile } from '../utils/fileHelpers';
-import { assetUrl, formatINR, getOccupancyStats } from '../utils/formatters';
+import {
+  assetUrl,
+  formatINR,
+  getOccupancyStats,
+  sanitizeNumericInput,
+} from '../utils/formatters';
 import { VerificationBadge } from '../components/common/Badge';
 import EmptyState from '../components/common/EmptyState';
 import DpdpPrivacyPanel from '../components/common/DpdpPrivacyPanel';
 import { StateSelectOptions } from '../components/common/StateCityOptions';
-import { findCityByName, getCitiesForState } from '../data/indiaLocations';
+import {
+  findCityByName,
+  getCitiesForState,
+  getDistrictsForState,
+} from '../data/indiaLocations';
 
 const PRESET_PHOTOS = [
   { label: 'Single Studio', path: 'images/hostel-single-studio.jpg' },
@@ -57,11 +66,11 @@ const BLANK_HOSTEL_FORM = {
   monthlyRent: 8500,
   securityDeposit: 8500,
   messPlanType: MESS_PLAN_TYPES[0],
-  foodCharges: 2800,
+  foodCharges: '',
   mealType: 'Veg & Non-Veg Options',
   electricityBilling: ELECTRICITY_BILLING_MODES[0],
   electricityUnitRate: 8,
-  electricityFixedCharge: 0,
+  electricityFixedCharge: '',
   curfew: '10:30 PM',
   videoTourAvailable: true,
   sharingTypes: ['Double', 'Triple'],
@@ -158,8 +167,23 @@ export default function OwnerDashboardView({
       showToast('Please enter a valid 6-digit Indian PIN code (e.g. 741235).', 'error');
       return;
     }
-    if (Number(form.availableSeats) > Number(form.totalSeats)) {
+    const totalSeatsNum = Number(form.totalSeats);
+    const availableSeatsNum = Number(form.availableSeats);
+    const monthlyRentNum = Number(form.monthlyRent);
+    if (!Number.isFinite(totalSeatsNum) || totalSeatsNum < 1) {
+      showToast('Total seats must be at least 1.', 'error');
+      return;
+    }
+    if (form.availableSeats === '' || !Number.isFinite(availableSeatsNum) || availableSeatsNum < 0) {
+      showToast('Please enter valid Available Vacant Seats (0 or more).', 'error');
+      return;
+    }
+    if (availableSeatsNum > totalSeatsNum) {
       showToast('Available seats cannot exceed Total seats.', 'error');
+      return;
+    }
+    if (!Number.isFinite(monthlyRentNum) || monthlyRentNum < 1000) {
+      showToast('Monthly Room Rent must be at least ₹1,000.', 'error');
       return;
     }
 
@@ -183,10 +207,10 @@ export default function OwnerDashboardView({
       coords: existing?.coords || { x: 50, y: 48 },
       nearbyCollege: form.nearbyCollege.trim(),
       distanceKm: Number(form.distanceKm),
-      totalSeats: Number(form.totalSeats),
-      availableSeats: Number(form.availableSeats),
-      monthlyRent: Number(form.monthlyRent),
-      securityDeposit: Number(form.securityDeposit),
+      totalSeats: totalSeatsNum,
+      availableSeats: availableSeatsNum,
+      monthlyRent: monthlyRentNum,
+      securityDeposit: Number(form.securityDeposit) || 0,
       messPlanType: form.messPlanType,
       foodCharges: isRoomOnly ? 0 : Number(form.foodCharges) || 0,
       mealType: isRoomOnly ? 'No In-House Mess' : form.mealType,
@@ -729,11 +753,19 @@ export default function OwnerDashboardView({
               <input
                 required
                 type="text"
+                list="wmh-owner-district-list"
                 value={form.district}
                 onChange={(e) => setForm({ ...form, district: e.target.value })}
-                placeholder="e.g. Nadia"
+                placeholder="e.g. Nadia, Kota, Patna"
                 className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 focus:outline-none"
               />
+              <datalist id="wmh-owner-district-list">
+                {getDistrictsForState(form.state).map((d) => (
+                  <option key={`${d.state}-${d.name}`} value={d.name}>
+                    {d.state}
+                  </option>
+                ))}
+              </datalist>
             </div>
 
             <div>
@@ -751,6 +783,7 @@ export default function OwnerDashboardView({
                   setForm((prev) => ({
                     ...prev,
                     city: nextCity,
+                    district: match?.district && !prev.district ? match.district : prev.district,
                     pincode: match && !prev.pincode ? match.pincode : prev.pincode,
                   }));
                 }}
@@ -758,9 +791,12 @@ export default function OwnerDashboardView({
                 className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 focus:outline-none"
               />
               <datalist id="wmh-owner-city-list">
-                {getCitiesForState(form.state).map((c) => (
+                {(getCitiesForState(form.state, form.district).length > 0
+                  ? getCitiesForState(form.state, form.district)
+                  : getCitiesForState(form.state)
+                ).map((c) => (
                   <option key={`${c.state}-${c.name}`} value={c.name}>
-                    {c.pincode} • {c.state}
+                    {c.pincode} • {c.district || c.state}
                   </option>
                 ))}
               </datalist>
@@ -826,10 +862,21 @@ export default function OwnerDashboardView({
               <label className="text-xs text-slate-700 font-semibold">Total Seats *</label>
               <input
                 required
-                type="number"
-                min="1"
-                value={form.totalSeats}
-                onChange={(e) => setForm({ ...form, totalSeats: Number(e.target.value) })}
+                type="text"
+                inputMode="numeric"
+                pattern="[1-9][0-9]*"
+                title="Total seats must be at least 1"
+                value={form.totalSeats ?? ''}
+                onFocus={(e) => {
+                  if (String(e.target.value) === '0') e.target.select();
+                }}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    totalSeats: sanitizeNumericInput(e.target.value),
+                  }))
+                }
+                placeholder="e.g. 40"
                 className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 focus:outline-none"
               />
             </div>
@@ -840,11 +887,21 @@ export default function OwnerDashboardView({
               </label>
               <input
                 required
-                type="number"
-                min="0"
-                max={form.totalSeats}
-                value={form.availableSeats}
-                onChange={(e) => setForm({ ...form, availableSeats: Number(e.target.value) })}
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]+"
+                title="Enter 0 or more available seats"
+                value={form.availableSeats ?? ''}
+                onFocus={(e) => {
+                  if (String(e.target.value) === '0') e.target.select();
+                }}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    availableSeats: sanitizeNumericInput(e.target.value),
+                  }))
+                }
+                placeholder="e.g. 10"
                 className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 focus:outline-none"
               />
             </div>
@@ -855,8 +912,8 @@ export default function OwnerDashboardView({
               </label>
               <input
                 disabled
-                type="number"
-                value={Math.max(0, Number(form.totalSeats) - Number(form.availableSeats))}
+                type="text"
+                value={Math.max(0, (Number(form.totalSeats) || 0) - (Number(form.availableSeats) || 0))}
                 className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-sm text-emerald-700 font-bold"
               />
             </div>
@@ -867,10 +924,21 @@ export default function OwnerDashboardView({
               </label>
               <input
                 required
-                type="number"
-                min="1000"
-                value={form.monthlyRent}
-                onChange={(e) => setForm({ ...form, monthlyRent: Number(e.target.value) })}
+                type="text"
+                inputMode="numeric"
+                pattern="[1-9][0-9]{3,}"
+                title="Minimum monthly rent is ₹1000"
+                value={form.monthlyRent ?? ''}
+                onFocus={(e) => {
+                  if (String(e.target.value) === '0') e.target.select();
+                }}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    monthlyRent: sanitizeNumericInput(e.target.value),
+                  }))
+                }
+                placeholder="e.g. 8500"
                 className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 focus:outline-none"
               />
             </div>
@@ -879,10 +947,20 @@ export default function OwnerDashboardView({
               <label className="text-xs text-slate-700 font-semibold">Security Deposit (₹) *</label>
               <input
                 required
-                type="number"
-                min="0"
-                value={form.securityDeposit}
-                onChange={(e) => setForm({ ...form, securityDeposit: Number(e.target.value) })}
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]+"
+                value={form.securityDeposit ?? ''}
+                onFocus={(e) => {
+                  if (String(e.target.value) === '0') e.target.select();
+                }}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    securityDeposit: sanitizeNumericInput(e.target.value),
+                  }))
+                }
+                placeholder="e.g. 8500 (or 0)"
                 className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 focus:outline-none"
               />
             </div>
@@ -931,10 +1009,19 @@ export default function OwnerDashboardView({
                       Mess / Food Charges (₹/mo)
                     </label>
                     <input
-                      type="number"
-                      min="0"
-                      value={form.foodCharges}
-                      onChange={(e) => setForm({ ...form, foodCharges: Number(e.target.value) })}
+                      type="text"
+                      inputMode="numeric"
+                      value={form.foodCharges ?? ''}
+                      onFocus={(e) => {
+                        if (String(e.target.value) === '0') e.target.select();
+                      }}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          foodCharges: sanitizeNumericInput(e.target.value),
+                        }))
+                      }
+                      placeholder="e.g. 2800 (or 0)"
                       className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-emerald-500 text-sm text-slate-900 focus:outline-none"
                     />
                   </div>
@@ -976,13 +1063,19 @@ export default function OwnerDashboardView({
                     Rate per Electricity Unit (₹/unit)
                   </label>
                   <input
-                    type="number"
-                    step="0.5"
-                    min="0"
-                    value={form.electricityUnitRate}
+                    type="text"
+                    inputMode="decimal"
+                    value={form.electricityUnitRate ?? ''}
+                    onFocus={(e) => {
+                      if (String(e.target.value) === '0') e.target.select();
+                    }}
                     onChange={(e) =>
-                      setForm({ ...form, electricityUnitRate: Number(e.target.value) })
+                      setForm((prev) => ({
+                        ...prev,
+                        electricityUnitRate: sanitizeNumericInput(e.target.value, true),
+                      }))
                     }
+                    placeholder="e.g. 8"
                     className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-emerald-500 text-sm text-slate-900 focus:outline-none"
                   />
                 </div>
@@ -994,12 +1087,19 @@ export default function OwnerDashboardView({
                     Fixed Monthly Electricity Charge (₹/mo)
                   </label>
                   <input
-                    type="number"
-                    min="0"
-                    value={form.electricityFixedCharge}
+                    type="text"
+                    inputMode="numeric"
+                    value={form.electricityFixedCharge ?? ''}
+                    onFocus={(e) => {
+                      if (String(e.target.value) === '0') e.target.select();
+                    }}
                     onChange={(e) =>
-                      setForm({ ...form, electricityFixedCharge: Number(e.target.value) })
+                      setForm((prev) => ({
+                        ...prev,
+                        electricityFixedCharge: sanitizeNumericInput(e.target.value),
+                      }))
                     }
+                    placeholder="e.g. 800 (or 0)"
                     className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-emerald-500 text-sm text-slate-900 focus:outline-none"
                   />
                 </div>

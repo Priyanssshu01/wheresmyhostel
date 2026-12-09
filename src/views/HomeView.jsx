@@ -22,8 +22,16 @@ import {
   ZeroBrokerageSvg,
 } from '../assets/illustrations/TrustGraphics';
 import HostelCard from '../components/hostels/HostelCard';
-import { StateSelectOptions, CitySelectOptions } from '../components/common/StateCityOptions';
-import { findLocationByPincode, getCitiesForState } from '../data/indiaLocations';
+import {
+  StateSelectOptions,
+  DistrictSelectOptions,
+  CitySelectOptions,
+} from '../components/common/StateCityOptions';
+import {
+  findLocationByPincode,
+  getCitiesForState,
+  getDistrictsForState,
+} from '../data/indiaLocations';
 import { CONTACT_INFO, FAQS, POPULAR_CITIES, QUICK_CAMPUS_PILLS } from '../data/mockData';
 import { formatINR } from '../utils/formatters';
 
@@ -52,6 +60,7 @@ export default function HomeView({
   compareIds,
   onToggleCompare,
   onOpenOwnerSignup,
+  onOpenForOwners,
   onSubmitContact,
   onOpenLegal,
 }) {
@@ -69,11 +78,35 @@ export default function HomeView({
 
   const handleStateChange = (nextState) => {
     setSearchState(nextState);
+    if (nextState && searchDistrict) {
+      const validDistrict = getDistrictsForState(nextState).some(
+        (d) => d.name.toLowerCase() === searchDistrict.toLowerCase()
+      );
+      if (!validDistrict) setSearchDistrict('');
+    }
     if (nextState && searchCity) {
-      const valid = getCitiesForState(nextState).some(
+      const validCity = getCitiesForState(nextState).some(
         (c) => c.name.toLowerCase() === searchCity.toLowerCase()
       );
-      if (!valid) setSearchCity('');
+      if (!validCity) setSearchCity('');
+    }
+  };
+
+  const handleDistrictChange = (nextDistrict) => {
+    setSearchDistrict(nextDistrict);
+    let activeState = searchState;
+    if (nextDistrict && !activeState) {
+      const match = getDistrictsForState('').find((d) => d.name === nextDistrict);
+      if (match) {
+        activeState = match.state;
+        setSearchState(match.state);
+      }
+    }
+    if (nextDistrict && searchCity) {
+      const validCity = getCitiesForState(activeState, nextDistrict).some(
+        (c) => c.name.toLowerCase() === searchCity.toLowerCase()
+      );
+      if (!validCity) setSearchCity('');
     }
   };
 
@@ -156,7 +189,7 @@ export default function HomeView({
 
           {/* Search Bar */}
           <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-7 shadow-elevated">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div>
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                   State / UT (All India)
@@ -166,79 +199,24 @@ export default function HomeView({
                   onChange={(e) => handleStateChange(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 focus:outline-none transition"
                 >
-                  <StateSelectOptions emptyLabel="All States & UTs (36)" />
+                  <StateSelectOptions emptyLabel="All States & UTs" />
                 </select>
               </div>
 
               <div>
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                  City &amp; PIN
+                  District
                 </label>
                 <select
-                  value={searchCity}
-                  onChange={(e) => {
-                    const nextCity = e.target.value;
-                    setSearchCity(nextCity);
-                    if (nextCity && !searchState) {
-                      const match = getCitiesForState('').find((c) => c.name === nextCity);
-                      if (match) setSearchState(match.state);
-                    }
-                  }}
+                  value={searchDistrict}
+                  onChange={(e) => handleDistrictChange(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 focus:outline-none transition"
                 >
-                  <CitySelectOptions
+                  <DistrictSelectOptions
                     stateName={searchState}
-                    emptyLabel={searchState ? `All Cities in ${searchState}` : 'All Cities in India'}
+                    emptyLabel={searchState ? `All Districts in ${searchState}` : 'All Districts'}
                   />
                 </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                  Write PIN Code
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  value={searchPincode}
-                  onChange={(e) => setSearchPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder="e.g. 741235 / 110001"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 placeholder-slate-400 focus:outline-none transition tabular-nums"
-                />
-                {pinHint && (
-                  <div className="text-[10px] font-semibold text-emerald-700 mt-1 truncate">
-                    {pinHint.exact
-                      ? `PIN matches ${pinHint.city}, ${pinHint.state}`
-                      : `Region: ${pinHint.state} (${pinHint.city} area)`}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                  District / Area
-                </label>
-                <input
-                  type="text"
-                  value={searchDistrict}
-                  onChange={(e) => setSearchDistrict(e.target.value)}
-                  placeholder="e.g. Nadia, Pune, Kota"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 placeholder-slate-400 focus:outline-none transition"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                  Nearby College
-                </label>
-                <input
-                  type="text"
-                  value={searchCollege}
-                  onChange={(e) => setSearchCollege(e.target.value)}
-                  placeholder="e.g. IISER, DU, Allen"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 placeholder-slate-400 focus:outline-none transition"
-                />
               </div>
 
               <div>
@@ -261,6 +239,76 @@ export default function HomeView({
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                  City / Town
+                </label>
+                <select
+                  value={searchCity}
+                  onChange={(e) => {
+                    const nextCity = e.target.value;
+                    setSearchCity(nextCity);
+                    if (nextCity) {
+                      const match = getCitiesForState(searchState).find(
+                        (c) => c.name === nextCity
+                      );
+                      if (match) {
+                        if (!searchState) setSearchState(match.state);
+                        if (!searchDistrict && match.district) setSearchDistrict(match.district);
+                      }
+                    }
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 focus:outline-none transition"
+                >
+                  <CitySelectOptions
+                    stateName={searchState}
+                    districtName={searchDistrict}
+                    emptyLabel={
+                      searchDistrict
+                        ? `All Cities in ${searchDistrict}`
+                        : searchState
+                        ? `All Cities in ${searchState}`
+                        : 'All Cities in India'
+                    }
+                  />
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                  College / Coaching (Type Yourself)
+                </label>
+                <input
+                  type="text"
+                  value={searchCollege}
+                  onChange={(e) => setSearchCollege(e.target.value)}
+                  placeholder="Enter your college or coaching name"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 placeholder-slate-400 focus:outline-none transition"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Write PIN Code
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={searchPincode}
+                  onChange={(e) => setSearchPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="e.g. 741235 / 110001"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 placeholder-slate-400 focus:outline-none transition tabular-nums"
+                />
+                {pinHint && (
+                  <div className="text-[10px] font-semibold text-emerald-700 mt-1 truncate">
+                    {pinHint.exact
+                      ? `PIN matches ${pinHint.city}, ${pinHint.state}`
+                      : `Region: ${pinHint.state} (${pinHint.city} area)`}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -479,14 +527,25 @@ export default function HomeView({
                 publish your listing free.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onOpenOwnerSignup}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm shrink-0 transition shadow-sm"
-            >
-              <span>List Your Hostel Free</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              {onOpenForOwners && (
+                <button
+                  type="button"
+                  onClick={onOpenForOwners}
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-bold text-xs sm:text-sm transition"
+                >
+                  <span>See Owner Plans &amp; Guarantee</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onOpenOwnerSignup}
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm shrink-0 transition shadow-sm"
+              >
+                <span>List Your Hostel Free</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
       </section>
