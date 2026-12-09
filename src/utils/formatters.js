@@ -130,7 +130,7 @@ export function buildWhatsAppParentShareUrl(hostel) {
   const text = [
     `*Verified Hostel on ${CONTACT_INFO.domain}*`,
     `Property: ${hostel.name} (${hostel.type})`,
-    `Location: ${hostel.city}, ${hostel.state} (${hostel.distanceKm} km from ${hostel.nearbyCollege})`,
+    `Location: ${hostel.city}${hostel.pincode ? ` - ${hostel.pincode}` : ''}, ${hostel.state} (${hostel.distanceKm} km from ${hostel.nearbyCollege})`,
     `Room Rent: ${formatINR(costs.monthlyRent)}/mo`,
     `Mess / Food: ${getMessSummary(hostel)}`,
     `Electricity Bill: ${costs.electricityLabel}`,

@@ -1,4 +1,15 @@
-const STORAGE_PREFIX = 'wmh_v1_';
+const STORAGE_PREFIX = 'wmh_v2_';
+const LEGACY_PREFIXES = ['wmh_v1_'];
+
+export function purgeLegacyStorage() {
+  try {
+    Object.keys(window.localStorage)
+      .filter((k) => LEGACY_PREFIXES.some((prefix) => k.startsWith(prefix)))
+      .forEach((k) => window.localStorage.removeItem(k));
+  } catch {
+    // Ignore errors
+  }
+}
 
 export function loadStoredState(key, fallback) {
   try {
@@ -21,7 +32,11 @@ export function saveStoredState(key, value) {
 export function clearAllStoredState() {
   try {
     Object.keys(window.localStorage)
-      .filter((k) => k.startsWith(STORAGE_PREFIX))
+      .filter(
+        (k) =>
+          k.startsWith(STORAGE_PREFIX) ||
+          LEGACY_PREFIXES.some((prefix) => k.startsWith(prefix))
+      )
       .forEach((k) => window.localStorage.removeItem(k));
   } catch {
     // Ignore errors

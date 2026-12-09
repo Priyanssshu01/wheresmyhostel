@@ -31,6 +31,8 @@ import { assetUrl, formatINR, getOccupancyStats } from '../utils/formatters';
 import { VerificationBadge } from '../components/common/Badge';
 import EmptyState from '../components/common/EmptyState';
 import DpdpPrivacyPanel from '../components/common/DpdpPrivacyPanel';
+import { StateSelectOptions } from '../components/common/StateCityOptions';
+import { findCityByName, getCitiesForState } from '../data/indiaLocations';
 
 const PRESET_PHOTOS = [
   { label: 'Single Studio', path: 'images/hostel-single-studio.jpg' },
@@ -45,6 +47,7 @@ const BLANK_HOSTEL_FORM = {
   state: '',
   district: '',
   city: '',
+  pincode: '',
   address: '',
   mapsUrl: 'https://maps.google.com',
   nearbyCollege: '',
@@ -150,6 +153,11 @@ export default function OwnerDashboardView({
 
   const handleSaveHostel = async (e) => {
     e.preventDefault();
+    const cleanPin = String(form.pincode || '').replace(/\D/g, '');
+    if (!/^\d{6}$/.test(cleanPin)) {
+      showToast('Please enter a valid 6-digit Indian PIN code (e.g. 741235).', 'error');
+      return;
+    }
     if (Number(form.availableSeats) > Number(form.totalSeats)) {
       showToast('Available seats cannot exceed Total seats.', 'error');
       return;
@@ -169,6 +177,7 @@ export default function OwnerDashboardView({
       state: form.state.trim(),
       district: form.district.trim(),
       city: form.city.trim(),
+      pincode: cleanPin,
       address: form.address.trim(),
       mapsUrl: form.mapsUrl.trim(),
       coords: existing?.coords || { x: 50, y: 48 },
@@ -522,6 +531,7 @@ export default function OwnerDashboardView({
                           <h3 className="font-bold text-slate-900 text-base truncate">{h.name}</h3>
                           <p className="text-xs text-slate-500">
                             {h.city}
+                            {h.pincode ? ` (${h.pincode})` : ''}
                             {h.district ? `, ${h.district}` : ''}, {h.state} •{' '}
                             {formatINR(h.monthlyRent)}/mo
                           </p>
@@ -539,6 +549,7 @@ export default function OwnerDashboardView({
                               state: h.state,
                               district: h.district || '',
                               city: h.city,
+                              pincode: h.pincode || '',
                               address: h.address,
                               mapsUrl: h.mapsUrl || 'https://maps.google.com',
                               nearbyCollege: h.nearbyCollege,
@@ -702,15 +713,15 @@ export default function OwnerDashboardView({
             </div>
 
             <div>
-              <label className="text-xs text-slate-700 font-semibold">State *</label>
-              <input
+              <label className="text-xs text-slate-700 font-semibold">State / UT *</label>
+              <select
                 required
-                type="text"
                 value={form.state}
                 onChange={(e) => setForm({ ...form, state: e.target.value })}
-                placeholder="e.g. West Bengal"
                 className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 focus:outline-none"
-              />
+              >
+                <StateSelectOptions emptyLabel="Select State or Union Territory" />
+              </select>
             </div>
 
             <div>
@@ -726,14 +737,51 @@ export default function OwnerDashboardView({
             </div>
 
             <div>
-              <label className="text-xs text-slate-700 font-semibold">City *</label>
+              <label className="text-xs text-slate-700 font-semibold">
+                City / Town (Select or Type) *
+              </label>
               <input
                 required
                 type="text"
+                list="wmh-owner-city-list"
                 value={form.city}
-                onChange={(e) => setForm({ ...form, city: e.target.value })}
-                placeholder="e.g. Kalyani"
+                onChange={(e) => {
+                  const nextCity = e.target.value;
+                  const match = findCityByName(form.state, nextCity);
+                  setForm((prev) => ({
+                    ...prev,
+                    city: nextCity,
+                    pincode: match && !prev.pincode ? match.pincode : prev.pincode,
+                  }));
+                }}
+                placeholder="e.g. Kalyani, Pune, Kota"
                 className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 focus:outline-none"
+              />
+              <datalist id="wmh-owner-city-list">
+                {getCitiesForState(form.state).map((c) => (
+                  <option key={`${c.state}-${c.name}`} value={c.name}>
+                    {c.pincode} • {c.state}
+                  </option>
+                ))}
+              </datalist>
+            </div>
+
+            <div>
+              <label className="text-xs text-slate-700 font-semibold">
+                PIN Code (6 Digits) *
+              </label>
+              <input
+                required
+                type="text"
+                inputMode="numeric"
+                pattern="\d{6}"
+                maxLength={6}
+                value={form.pincode}
+                onChange={(e) =>
+                  setForm({ ...form, pincode: e.target.value.replace(/\D/g, '').slice(0, 6) })
+                }
+                placeholder="e.g. 741235"
+                className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 focus:outline-none tabular-nums"
               />
             </div>
 

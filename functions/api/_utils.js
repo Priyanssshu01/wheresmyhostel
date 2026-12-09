@@ -59,6 +59,7 @@ export function mapHostelRow(row) {
     state: row.state,
     district: row.district || '',
     city: row.city,
+    pincode: row.pincode || '',
     address: row.address,
     mapsUrl: row.maps_url || '',
     coords: safeJsonParse(row.coords_json, { x: 50, y: 48 }),

@@ -22,6 +22,8 @@ import {
   ZeroBrokerageSvg,
 } from '../assets/illustrations/TrustGraphics';
 import HostelCard from '../components/hostels/HostelCard';
+import { StateSelectOptions, CitySelectOptions } from '../components/common/StateCityOptions';
+import { findLocationByPincode, getCitiesForState } from '../data/indiaLocations';
 import { CONTACT_INFO, FAQS, POPULAR_CITIES, QUICK_CAMPUS_PILLS } from '../data/mockData';
 import { formatINR } from '../utils/formatters';
 
@@ -34,6 +36,8 @@ export default function HomeView({
   setSearchDistrict,
   searchCity,
   setSearchCity,
+  searchPincode,
+  setSearchPincode,
   searchCollege,
   setSearchCollege,
   filterType,
@@ -60,6 +64,18 @@ export default function HomeView({
     locationInfo: '',
     message: '',
   });
+
+  const pinHint = findLocationByPincode(searchPincode);
+
+  const handleStateChange = (nextState) => {
+    setSearchState(nextState);
+    if (nextState && searchCity) {
+      const valid = getCitiesForState(nextState).some(
+        (c) => c.name.toLowerCase() === searchCity.toLowerCase()
+      );
+      if (!valid) setSearchCity('');
+    }
+  };
 
   const handleContactSubmit = async (e) => {
     e.preventDefault();
@@ -140,42 +156,74 @@ export default function HomeView({
 
           {/* Search Bar */}
           <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-7 shadow-elevated">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5">
               <div>
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                  State
+                  State / UT (All India)
                 </label>
-                <input
-                  type="text"
+                <select
                   value={searchState}
-                  onChange={(e) => setSearchState(e.target.value)}
-                  placeholder="e.g. West Bengal, Delhi"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 placeholder-slate-400 focus:outline-none transition"
-                />
+                  onChange={(e) => handleStateChange(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 focus:outline-none transition"
+                >
+                  <StateSelectOptions emptyLabel="All States & UTs (36)" />
+                </select>
               </div>
 
               <div>
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                  District
+                  City &amp; PIN
+                </label>
+                <select
+                  value={searchCity}
+                  onChange={(e) => {
+                    const nextCity = e.target.value;
+                    setSearchCity(nextCity);
+                    if (nextCity && !searchState) {
+                      const match = getCitiesForState('').find((c) => c.name === nextCity);
+                      if (match) setSearchState(match.state);
+                    }
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 focus:outline-none transition"
+                >
+                  <CitySelectOptions
+                    stateName={searchState}
+                    emptyLabel={searchState ? `All Cities in ${searchState}` : 'All Cities in India'}
+                  />
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Write PIN Code
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={searchPincode}
+                  onChange={(e) => setSearchPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="e.g. 741235 / 110001"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 placeholder-slate-400 focus:outline-none transition tabular-nums"
+                />
+                {pinHint && (
+                  <div className="text-[10px] font-semibold text-emerald-700 mt-1 truncate">
+                    {pinHint.exact
+                      ? `PIN matches ${pinHint.city}, ${pinHint.state}`
+                      : `Region: ${pinHint.state} (${pinHint.city} area)`}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                  District / Area
                 </label>
                 <input
                   type="text"
                   value={searchDistrict}
                   onChange={(e) => setSearchDistrict(e.target.value)}
                   placeholder="e.g. Nadia, Pune, Kota"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 placeholder-slate-400 focus:outline-none transition"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                  City / Area
-                </label>
-                <input
-                  type="text"
-                  value={searchCity}
-                  onChange={(e) => setSearchCity(e.target.value)}
-                  placeholder="e.g. Kalyani, Greater Noida"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 placeholder-slate-400 focus:outline-none transition"
                 />
               </div>

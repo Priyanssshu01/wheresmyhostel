@@ -1,5 +1,7 @@
 import React from 'react';
 import { SlidersHorizontal } from 'lucide-react';
+import { StateSelectOptions, CitySelectOptions } from '../common/StateCityOptions';
+import { findLocationByPincode, getCitiesForState } from '../../data/indiaLocations';
 import { ALL_FACILITIES, MESS_PLAN_TYPES, SHARING_TYPES } from '../../data/mockData';
 import { formatINR } from '../../utils/formatters';
 
@@ -10,6 +12,8 @@ export default function HostelFilters({
   setSearchDistrict,
   searchCity,
   setSearchCity,
+  searchPincode,
+  setSearchPincode,
   searchCollege,
   setSearchCollege,
   filterType,
@@ -26,10 +30,22 @@ export default function HostelFilters({
   setFilterFacilities,
   onResetFilters,
 }) {
+  const pinHint = findLocationByPincode(searchPincode);
+
   const toggleFacility = (fac) => {
     setFilterFacilities((prev) =>
       prev.includes(fac) ? prev.filter((f) => f !== fac) : [...prev, fac]
     );
+  };
+
+  const handleStateChange = (nextState) => {
+    setSearchState(nextState);
+    if (nextState && searchCity) {
+      const valid = getCitiesForState(nextState).some(
+        (c) => c.name.toLowerCase() === searchCity.toLowerCase()
+      );
+      if (!valid) setSearchCity('');
+    }
   };
 
   return (
@@ -50,34 +66,61 @@ export default function HostelFilters({
 
       <div className="space-y-3">
         <div>
-          <label className="text-xs text-slate-600 font-semibold">State</label>
-          <input
-            type="text"
+          <label className="text-xs text-slate-600 font-semibold">State / UT (36)</label>
+          <select
             value={searchState}
-            onChange={(e) => setSearchState(e.target.value)}
-            placeholder="Any State"
-            className="mt-1 w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-900 placeholder-slate-400 focus:outline-none"
-          />
+            onChange={(e) => handleStateChange(e.target.value)}
+            className="mt-1 w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-900 focus:outline-none"
+          >
+            <StateSelectOptions emptyLabel="All States & UTs" />
+          </select>
         </div>
 
         <div>
-          <label className="text-xs text-slate-600 font-semibold">District</label>
+          <label className="text-xs text-slate-600 font-semibold">City / Town (with PIN)</label>
+          <select
+            value={searchCity}
+            onChange={(e) => {
+              const nextCity = e.target.value;
+              setSearchCity(nextCity);
+              if (nextCity && !searchState) {
+                const match = getCitiesForState('').find((c) => c.name === nextCity);
+                if (match) setSearchState(match.state);
+              }
+            }}
+            className="mt-1 w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-900 focus:outline-none"
+          >
+            <CitySelectOptions stateName={searchState} emptyLabel="All Cities" />
+          </select>
+        </div>
+
+        <div>
+          <label className="text-xs text-slate-600 font-semibold">Search by PIN Code</label>
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={6}
+            value={searchPincode}
+            onChange={(e) => setSearchPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            placeholder="Write 6-digit PIN (e.g. 741235)"
+            className="mt-1 w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-900 placeholder-slate-400 focus:outline-none tabular-nums"
+          />
+          {pinHint && (
+            <div className="text-[10px] font-semibold text-emerald-700 mt-1 truncate">
+              {pinHint.exact
+                ? `Matches ${pinHint.city}, ${pinHint.state}`
+                : `Region: ${pinHint.state}`}
+            </div>
+          )}
+        </div>
+
+        <div>
+          <label className="text-xs text-slate-600 font-semibold">District / Area</label>
           <input
             type="text"
             value={searchDistrict}
             onChange={(e) => setSearchDistrict(e.target.value)}
             placeholder="e.g. Nadia, Kota, Pune"
-            className="mt-1 w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-900 placeholder-slate-400 focus:outline-none"
-          />
-        </div>
-
-        <div>
-          <label className="text-xs text-slate-600 font-semibold">City / Area</label>
-          <input
-            type="text"
-            value={searchCity}
-            onChange={(e) => setSearchCity(e.target.value)}
-            placeholder="e.g. Kalyani, New Delhi"
             className="mt-1 w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-900 placeholder-slate-400 focus:outline-none"
           />
         </div>

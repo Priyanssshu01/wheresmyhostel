@@ -117,6 +117,7 @@ export default function HostelCard({
             <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
             <span className="line-clamp-2 leading-snug">
               {hostel.city}
+              {hostel.pincode ? ` (${hostel.pincode})` : ''}
               {hostel.district ? `, ${hostel.district}` : ''} •{' '}
               <strong className="text-slate-800 font-semibold">{hostel.distanceKm} km</strong> from{' '}
               {hostel.nearbyCollege}

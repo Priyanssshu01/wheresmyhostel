@@ -380,7 +380,9 @@ export default function HostelDetailsModal({
                       <div className="font-semibold text-slate-900">{hostel.address}</div>
                       <div className="text-[11px] text-slate-500 mt-0.5">
                         State: {hostel.state} • District: {hostel.district || 'N/A'} • City:{' '}
-                        {hostel.city} • {hostel.distanceKm} km from {hostel.nearbyCollege}
+                        {hostel.city}
+                        {hostel.pincode ? ` (PIN ${hostel.pincode})` : ''} • {hostel.distanceKm} km
+                        from {hostel.nearbyCollege}
                       </div>
                     </div>
                   </div>

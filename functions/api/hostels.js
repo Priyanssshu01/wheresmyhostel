@@ -13,15 +13,15 @@ export async function onRequestPost({ request, env }) {
       await env.DB.prepare(
         `INSERT INTO hostels (
           id, owner_id, owner_name, phone, whatsapp, email, name, type, state, district, city,
-          address, maps_url, coords_json, nearby_college, distance_km, total_seats, available_seats,
+          pincode, address, maps_url, coords_json, nearby_college, distance_km, total_seats, available_seats,
           monthly_rent, security_deposit, mess_plan_type, food_charges, meal_type,
           electricity_billing, electricity_unit_rate, electricity_fixed_charge,
           curfew, video_tour_available, sharing_types_json, facilities_json, rules, description,
           photos_json, verification_status, admin_rejection_reason, rating, review_count, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           name=excluded.name, type=excluded.type, state=excluded.state, district=excluded.district,
-          city=excluded.city, address=excluded.address, maps_url=excluded.maps_url,
+          city=excluded.city, pincode=excluded.pincode, address=excluded.address, maps_url=excluded.maps_url,
           nearby_college=excluded.nearby_college, distance_km=excluded.distance_km,
           total_seats=excluded.total_seats, available_seats=excluded.available_seats,
           monthly_rent=excluded.monthly_rent, security_deposit=excluded.security_deposit,
@@ -46,6 +46,7 @@ export async function onRequestPost({ request, env }) {
           hostel.state,
           hostel.district || '',
           hostel.city,
+          String(hostel.pincode || '').replace(/\D/g, '').slice(0, 6),
           hostel.address,
           hostel.mapsUrl || '',
           JSON.stringify(hostel.coords || { x: 50, y: 48 }),

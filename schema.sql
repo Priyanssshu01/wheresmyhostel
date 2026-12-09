@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS hostels (
   state TEXT NOT NULL,
   district TEXT,
   city TEXT NOT NULL,
+  pincode TEXT DEFAULT '',
   address TEXT NOT NULL,
   maps_url TEXT,
   coords_json TEXT,

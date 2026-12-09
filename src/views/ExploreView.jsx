@@ -15,6 +15,8 @@ export default function ExploreView({
   setSearchDistrict,
   searchCity,
   setSearchCity,
+  searchPincode,
+  setSearchPincode,
   searchCollege,
   setSearchCollege,
   filterType,
@@ -43,8 +45,9 @@ export default function ExploreView({
 }) {
   const activeFilterChips = [
     searchState && { label: `State: ${searchState}`, clear: () => setSearchState('') },
-    searchDistrict && { label: `District: ${searchDistrict}`, clear: () => setSearchDistrict('') },
     searchCity && { label: `City: ${searchCity}`, clear: () => setSearchCity('') },
+    searchPincode && { label: `PIN: ${searchPincode}`, clear: () => setSearchPincode('') },
+    searchDistrict && { label: `District: ${searchDistrict}`, clear: () => setSearchDistrict('') },
     searchCollege && { label: `College: ${searchCollege}`, clear: () => setSearchCollege('') },
     filterType !== 'All' && { label: `Category: ${filterType}`, clear: () => setFilterType('All') },
     filterMessPlan !== 'All' && {
@@ -149,6 +152,8 @@ export default function ExploreView({
             setSearchDistrict={setSearchDistrict}
             searchCity={searchCity}
             setSearchCity={setSearchCity}
+            searchPincode={searchPincode}
+            setSearchPincode={setSearchPincode}
             searchCollege={searchCollege}
             setSearchCollege={setSearchCollege}
             filterType={filterType}

@@ -57,7 +57,7 @@ export default function Navbar({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') goTo('explore');
               }}
-              placeholder="Search city or college..."
+              placeholder="Search city, college, or PIN..."
               className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-xs text-slate-800 placeholder-slate-400 focus:outline-none transition"
             />
           </div>

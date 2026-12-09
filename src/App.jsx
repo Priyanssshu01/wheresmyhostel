@@ -8,7 +8,14 @@ import {
   cloudKycAction,
   fetchSyncedState,
 } from './services/cloudflareSync';
-import { loadStoredState, saveStoredState } from './utils/storage';
+import {
+  clearAllStoredState,
+  loadStoredState,
+  purgeLegacyStorage,
+  saveStoredState,
+} from './utils/storage';
+
+purgeLegacyStorage();
 
 import Toast from './components/common/Toast';
 import Navbar from './components/layout/Navbar';
@@ -81,6 +88,7 @@ export default function App() {
   const [searchState, setSearchState] = useState('');
   const [searchDistrict, setSearchDistrict] = useState('');
   const [searchCity, setSearchCity] = useState('');
+  const [searchPincode, setSearchPincode] = useState('');
   const [searchCollege, setSearchCollege] = useState('');
   const [filterType, setFilterType] = useState('All');
   const [filterMessPlan, setFilterMessPlan] = useState('All');
@@ -186,6 +194,7 @@ export default function App() {
 
   const filteredHostels = useMemo(() => {
     const q = quickQuery.trim().toLowerCase();
+    const pinQ = searchPincode.replace(/\D/g, '');
     let list = approvedHostels.filter((h) => {
       const matchQuick =
         !q ||
@@ -193,17 +202,23 @@ export default function App() {
         h.city.toLowerCase().includes(q) ||
         h.state.toLowerCase().includes(q) ||
         (h.district || '').toLowerCase().includes(q) ||
+        (h.pincode || '').includes(q) ||
         h.nearbyCollege.toLowerCase().includes(q);
       const matchState =
         !searchState.trim() ||
         h.state.toLowerCase().includes(searchState.trim().toLowerCase());
       const matchDistrict =
         !searchDistrict.trim() ||
-        (h.district || '').toLowerCase().includes(searchDistrict.trim().toLowerCase());
+        (h.district || '').toLowerCase().includes(searchDistrict.trim().toLowerCase()) ||
+        h.address.toLowerCase().includes(searchDistrict.trim().toLowerCase());
       const matchCity =
         !searchCity.trim() ||
         h.city.toLowerCase().includes(searchCity.trim().toLowerCase()) ||
         h.address.toLowerCase().includes(searchCity.trim().toLowerCase());
+      const matchPincode =
+        !pinQ ||
+        String(h.pincode || '').startsWith(pinQ) ||
+        String(h.address || '').includes(pinQ);
       const matchCollege =
         !searchCollege.trim() ||
         h.nearbyCollege.toLowerCase().includes(searchCollege.trim().toLowerCase()) ||
@@ -225,6 +240,7 @@ export default function App() {
         matchState &&
         matchDistrict &&
         matchCity &&
+        matchPincode &&
         matchCollege &&
         matchType &&
         matchMessPlan &&
@@ -249,6 +265,7 @@ export default function App() {
     searchState,
     searchDistrict,
     searchCity,
+    searchPincode,
     searchCollege,
     filterType,
     filterMessPlan,
@@ -558,6 +575,7 @@ export default function App() {
     setSearchState('');
     setSearchDistrict('');
     setSearchCity('');
+    setSearchPincode('');
     setSearchCollege('');
     setFilterType('All');
     setFilterMessPlan('All');
@@ -565,6 +583,22 @@ export default function App() {
     setOnlyAvailable(false);
     setFilterSharing('All');
     setFilterFacilities([]);
+  };
+
+  const handleClearAllLocalData = () => {
+    clearAllStoredState();
+    setCurrentUser(null);
+    setUsers([]);
+    setHostels([]);
+    setEnquiries([]);
+    setReviews([]);
+    setFeedbacks([]);
+    setContactMessages([]);
+    setAuditLogs([]);
+    setCompareIds([]);
+    handleResetFilters();
+    navigateTo('home');
+    showToast('All local browser data deleted. Platform reset to a fresh empty state.');
   };
 
   const openOwnerSignup = () => {
@@ -609,6 +643,8 @@ export default function App() {
             setSearchDistrict={setSearchDistrict}
             searchCity={searchCity}
             setSearchCity={setSearchCity}
+            searchPincode={searchPincode}
+            setSearchPincode={setSearchPincode}
             searchCollege={searchCollege}
             setSearchCollege={setSearchCollege}
             filterType={filterType}
@@ -643,6 +679,8 @@ export default function App() {
             setSearchDistrict={setSearchDistrict}
             searchCity={searchCity}
             setSearchCity={setSearchCity}
+            searchPincode={searchPincode}
+            setSearchPincode={setSearchPincode}
             searchCollege={searchCollege}
             setSearchCollege={setSearchCollege}
             filterType={filterType}
@@ -737,6 +775,7 @@ export default function App() {
               setAuthModalOpen(true);
             }}
             isCloudSync={isCloudSync}
+            onClearAllLocalData={handleClearAllLocalData}
           />
         )}
       </main>
