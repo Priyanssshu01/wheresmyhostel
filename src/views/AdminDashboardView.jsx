@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, Lock, RotateCcw } from 'lucide-react';
+import { Download, Lock, MessageCircle, RotateCcw } from 'lucide-react';
 import {
   cloudHostelAction,
   cloudInteractionAction,
@@ -7,7 +7,8 @@ import {
 } from '../services/cloudflareSync';
 import { VerificationBadge } from '../components/common/Badge';
 import EmptyState from '../components/common/EmptyState';
-import { DPDP_INFO } from '../data/mockData';
+import { OWNER_OFFER_CONFIG, buildOwnerUpiPaymentLink } from '../config/ownerOfferConfig';
+import { CONTACT_INFO, DPDP_INFO } from '../data/mockData';
 import { formatINR } from '../utils/formatters';
 
 export default function AdminDashboardView({
@@ -329,7 +330,7 @@ export default function AdminDashboardView({
           { id: 'hostels', label: `All Hostels / PGs (${hostels.length})` },
           { id: 'users', label: `Accounts (${users.length})` },
           { id: 'feedback', label: `Feedback & Reports (${feedbacks.length})` },
-          { id: 'contacts', label: `Contact Messages (${contactMessages.length})` },
+          { id: 'contacts', label: `Applications & Contacts (${contactMessages.length})` },
           { id: 'audit', label: `Audit Log (${auditLogs.length})` },
         ].map((t) => (
           <button
@@ -636,6 +637,37 @@ export default function AdminDashboardView({
           ) : (
             contactMessages.map((msg) => {
               const isDpdp = String(msg.locationInfo || '').includes('[DPDP Grievance]');
+              const isOwnerApp =
+                msg.status === 'Owner Application' ||
+                String(msg.message || '').includes('Owner Application');
+              const phoneMatch = String(msg.message || '').match(
+                /Phone\/WhatsApp:\s*([+\d\s-]{8,})/
+              );
+              const rawDigits = phoneMatch ? phoneMatch[1].replace(/\D/g, '') : '';
+              const waPhone =
+                rawDigits.length === 10
+                  ? `91${rawDigits}`
+                  : rawDigits.length >= 11
+                  ? rawDigits
+                  : '';
+              const isFounding = String(msg.message || '').includes('Founding Partner');
+              const upiPayUrl = buildOwnerUpiPaymentLink(
+                msg.locationInfo || msg.name,
+                OWNER_OFFER_CONFIG.foundingPartnerAmountInr
+              );
+              const waText = [
+                `Hello ${msg.name}, thank you for applying on ${CONTACT_INFO.domain} (${msg.locationInfo}).`,
+                `This is our official team message from ${CONTACT_INFO.phoneDisplay}. Please confirm your hostel details and share your Residence Certificate + Govt ID / PAN photo or PDF here.`,
+                isFounding
+                  ? OWNER_OFFER_CONFIG.merchantUpiId
+                    ? `Once details are confirmed, we will send our UPI scanner (or you can pay ₹${OWNER_OFFER_CONFIG.foundingPartnerAmountInr} at ${OWNER_OFFER_CONFIG.merchantUpiId}: ${upiPayUrl}).`
+                    : `Once details are confirmed, we will send our official UPI scanner here on WhatsApp for your ₹${OWNER_OFFER_CONFIG.foundingPartnerAmountInr} Founding Partner payment (0% fee).`
+                  : `Once confirmed, we will activate your Free Listing right away.`,
+              ].join(' ');
+              const waUrl = waPhone
+                ? `https://wa.me/${waPhone}?text=${encodeURIComponent(waText)}`
+                : '';
+
               return (
                 <div
                   key={msg.id}
@@ -648,6 +680,11 @@ export default function AdminDashboardView({
                           DPDP Grievance
                         </span>
                       )}
+                      {isOwnerApp && (
+                        <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
+                          Owner Application
+                        </span>
+                      )}
                       <span className="text-sm font-bold text-slate-900">{msg.name}</span>
                       <span className="text-xs text-slate-500">({msg.email})</span>
                       <span className="text-[11px] text-slate-400">• {msg.createdAt}</span>
@@ -658,13 +695,26 @@ export default function AdminDashboardView({
                     <p className="text-xs text-slate-700">{msg.message}</p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleResolveContact(msg.id)}
-                    className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-800 hover:text-emerald-700 border border-slate-200 text-xs font-bold shrink-0 transition"
-                  >
-                    {msg.status === 'Resolved' ? '✓ Resolved' : 'Mark Resolved'}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {isOwnerApp && waUrl && (
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>WhatsApp KYC / UPI</span>
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleResolveContact(msg.id)}
+                      className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-800 hover:text-emerald-700 border border-slate-200 text-xs font-bold transition"
+                    >
+                      {msg.status === 'Resolved' ? '✓ Resolved' : 'Mark Resolved'}
+                    </button>
+                  </div>
                 </div>
               );
             })
