@@ -47,6 +47,7 @@ export function mapUserRow(row) {
 }
 
 export function mapHostelRow(row) {
+  const coordsObj = safeJsonParse(row.coords_json, { x: 50, y: 48 });
   return {
     id: row.id,
     ownerId: row.owner_id,
@@ -62,7 +63,11 @@ export function mapHostelRow(row) {
     pincode: row.pincode || '',
     address: row.address,
     mapsUrl: row.maps_url || '',
-    coords: safeJsonParse(row.coords_json, { x: 50, y: 48 }),
+    coords: {
+      x: Number(coordsObj?.x) || 50,
+      y: Number(coordsObj?.y) || 48,
+    },
+    listingPlan: coordsObj?.listingPlan || 'Free Listing',
     nearbyCollege: row.nearby_college,
     distanceKm: Number(row.distance_km) || 0.5,
     totalSeats: Number(row.total_seats) || 0,

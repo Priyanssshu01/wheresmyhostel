@@ -11,7 +11,6 @@ import {
   FileCheck2,
   IndianRupee,
   Mail,
-  MessageCircle,
   Phone,
   ShieldCheck,
   Sparkles,
@@ -25,6 +24,7 @@ import {
 } from '../config/ownerOfferConfig';
 import { CONTACT_INFO } from '../data/mockData';
 import { sanitizeNumericInput } from '../utils/formatters';
+import { loadStoredState, saveStoredState } from '../utils/storage';
 
 const PROBLEM_POINTS = [
   {
@@ -122,28 +122,18 @@ export default function ForOwnersView({
   const [form, setForm] = useState(INITIAL_FORM);
   const [dpdpConsent, setDpdpConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [submittedRecord, setSubmittedRecord] = useState(null);
+  const [savedApplication, setSavedApplication] = useState(() =>
+    loadStoredState('ownerApplication', null)
+  );
+  const [showNewForm, setShowNewForm] = useState(() => !loadStoredState('ownerApplication', null));
 
   const selectPlanAndScroll = (planName) => {
     setForm((prev) => ({ ...prev, plan: planName }));
+    setShowNewForm(true);
     const target = document.getElementById('owner-apply-form');
     if (target) {
       target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-  };
-
-  const buildWhatsAppApplicationUrl = (record) => {
-    const lines = [
-      `Hello ${CONTACT_INFO.brandName} Team, I want to apply for the ${record.plan} plan.`,
-      `Owner Name: ${record.ownerName}`,
-      `Hostel Name: ${record.hostelName}`,
-      `City: ${record.city}`,
-      `Nearest College: ${record.nearestCollege}`,
-      `Seats: ${record.vacantSeats} vacant / ${record.totalSeats} total`,
-      `Phone / WhatsApp: ${record.phone}`,
-      `Email: ${record.email}`,
-    ].join('\n');
-    return `https://wa.me/${CONTACT_INFO.whatsappNumber}?text=${encodeURIComponent(lines)}`;
   };
 
   const handleSubmit = async (e) => {
@@ -215,24 +205,33 @@ export default function ForOwnersView({
         }
       }
 
+      const applicationId = `WMH-APP-${String(Date.now()).slice(-6)}`;
       if (onSubmitOwnerApplication) {
         await onSubmitOwnerApplication({
           name: payload.ownerName,
           email: payload.email,
           locationInfo: `${payload.hostelName} — ${payload.city} (Near ${payload.nearestCollege})`,
-          message: `Owner Application (${payload.plan}) | Seats: ${payload.vacantSeats}/${payload.totalSeats} vacant | Phone/WhatsApp: ${payload.phone}`,
+          message: `Owner Application [${applicationId}] (${payload.plan}) | Seats: ${payload.vacantSeats}/${payload.totalSeats} vacant | Phone: ${payload.phone}`,
           dpdpConsent: true,
         });
       }
 
-      setSubmittedRecord({ ...payload, sentRemotely });
+      const storedRecord = {
+        applicationId,
+        ...payload,
+        status: 'Application Submitted — Under Review',
+        sentRemotely,
+      };
+      saveStoredState('ownerApplication', storedRecord);
+      setSavedApplication(storedRecord);
+      setShowNewForm(false);
       setForm(INITIAL_FORM);
       setDpdpConsent(false);
-      showToast('Application received! Our team will contact you shortly.');
+      showToast(`Application submitted! Reference ID: ${applicationId}`);
     } catch (err) {
       showToast(
         err.message ||
-          `Submission could not reach the form endpoint. Please contact us on WhatsApp (${CONTACT_INFO.phoneDisplay}).`,
+          `Could not submit form. Please try again or email ${CONTACT_INFO.email}.`,
         'error'
       );
     } finally {
@@ -549,8 +548,7 @@ export default function ForOwnersView({
                 <ArrowRight className="w-4 h-4" />
               </button>
               <p className="text-[11px] text-center text-slate-500">
-                Pehle apply karein — {CONTACT_INFO.phoneDisplay} se details confirm hone ke baad
-                WhatsApp par UPI scanner bheja jayega
+                Pehle apply karein — Razorpay online payment link jald activate hoga
               </p>
             </div>
           </div>
@@ -741,84 +739,123 @@ export default function ForOwnersView({
         >
           <div className="space-y-1.5">
             <span className="text-xs font-bold uppercase tracking-widest text-emerald-700">
-              Apply Now • No Online Payment Needed Here
+              Apply Now • Online Razorpay Checkout Coming Soon
             </span>
             <h2 className="font-display text-2xl font-extrabold text-slate-900">
               Apply for Founding Partner or Free Listing
             </h2>
             <p className="text-xs sm:text-sm text-slate-600">
-              Submit your details below. Our team will reach out to you on WhatsApp / phone from{' '}
-              <strong className="text-slate-900">{CONTACT_INFO.phoneDisplay}</strong> to confirm your
-              details and share our official UPI scanner.
+              Submit your hostel details below. Direct Razorpay payment will be linked shortly—until
+              then, reserve your Free or Founding Partner choice and track your live application
+              status right here.
             </p>
           </div>
 
-          {submittedRecord ? (
-            <div className="p-6 sm:p-7 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-4">
-              <div className="flex items-start gap-3">
-                <CheckCircle2 className="w-7 h-7 text-emerald-600 shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <h3 className="font-display text-lg font-extrabold text-slate-900">
-                    Application Submitted Successfully!
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-                    Thank you, <strong>{submittedRecord.ownerName}</strong>. Your application for{' '}
-                    <strong>{submittedRecord.hostelName}</strong> ({submittedRecord.plan}) has been{' '}
-                    {submittedRecord.sentRemotely
-                      ? 'sent to our team.'
-                      : 'recorded locally.'}{' '}
-                    Our team will reach out to you on <strong>{submittedRecord.phone}</strong>. No
-                    payment was taken on this form.
-                  </p>
+          {savedApplication && showNewForm && (
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-slate-700">
+                Latest Application: <strong>{savedApplication.applicationId}</strong> (
+                <span className="text-emerald-700 font-bold">{savedApplication.status}</span>)
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowNewForm(false)}
+                className="font-bold text-emerald-700 hover:underline"
+              >
+                View Application Status →
+              </button>
+            </div>
+          )}
+
+          {savedApplication && !showNewForm ? (
+            <div className="p-6 sm:p-7 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <CheckCircle2 className="w-7 h-7 text-emerald-600 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="px-2.5 py-0.5 rounded-full bg-white border border-emerald-200 text-emerald-800 text-[11px] font-extrabold">
+                        {savedApplication.applicationId}
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-bold">
+                        {savedApplication.status}
+                      </span>
+                    </div>
+                    <h3 className="font-display text-lg font-extrabold text-slate-900">
+                      Application Status — {savedApplication.hostelName}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                      Owner: <strong>{savedApplication.ownerName}</strong> • {savedApplication.city}{' '}
+                      (Near {savedApplication.nearestCollege}) •{' '}
+                      <strong>
+                        {savedApplication.vacantSeats}/{savedApplication.totalSeats}
+                      </strong>{' '}
+                      vacant seats • Plan: <strong>{savedApplication.plan}</strong>.
+                    </p>
+                  </div>
                 </div>
               </div>
 
-              <div className="bg-white border border-emerald-200 rounded-xl p-4 space-y-2.5 text-xs text-slate-700">
-                <div className="font-bold text-slate-900">
-                  Next Steps (WhatsApp Verification &amp; UPI Scanner):
-                </div>
-                {submittedRecord.plan === 'Founding Partner' ? (
-                  <ol className="list-decimal pl-4 space-y-1.5">
-                    <li>
-                      Our team will reach out to you from our official number{' '}
-                      <strong className="text-slate-900">{CONTACT_INFO.phoneDisplay}</strong>.
-                    </li>
-                    <li>We will confirm your hostel &amp; KYC details together on WhatsApp.</li>
-                    <li>
-                      After confirmation, we will send our <strong>UPI scanner on WhatsApp</strong>{' '}
-                      from <strong className="text-slate-900">{CONTACT_INFO.phoneDisplay}</strong>{' '}
-                      for your <strong>₹999</strong> payment (0% gateway fee).
-                    </li>
-                  </ol>
-                ) : (
-                  <ol className="list-decimal pl-4 space-y-1.5">
-                    <li>
-                      Our team will reach out to you from{' '}
-                      <strong className="text-slate-900">{CONTACT_INFO.phoneDisplay}</strong> to
-                      confirm your hostel details.
-                    </li>
-                    <li>Your basic Free Listing is activated at ₹0 once verified.</li>
-                  </ol>
-                )}
-                <div className="pt-1 border-t border-slate-100 text-[11px] font-semibold text-emerald-800">
-                  Note: Official messages aur UPI scanner abhi sirf{' '}
-                  <strong>{CONTACT_INFO.phoneDisplay}</strong> se hi aayenge.
-                </div>
+              <div className="bg-white border border-emerald-200 rounded-xl p-4 space-y-3 text-xs text-slate-700">
+                <div className="font-bold text-slate-900">Application Progress Tracker:</div>
+                <ol className="space-y-2">
+                  <li className="flex items-start gap-2.5">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px] shrink-0 mt-0.5">
+                      DONE
+                    </span>
+                    <span>
+                      <strong>1. Application Submitted:</strong> Details &amp;{' '}
+                      <strong>{savedApplication.plan}</strong> preference recorded
+                      {savedApplication.sentRemotely ? ' on our backend.' : '.'}
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold text-[10px] shrink-0 mt-0.5">
+                      IN REVIEW
+                    </span>
+                    <span>
+                      <strong>2. Property &amp; KYC Review:</strong> Under verification review. You
+                      can also upload your Residence Certificate &amp; Govt ID PDF directly inside the
+                      Owner Portal.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold text-[10px] shrink-0 mt-0.5">
+                      NEXT
+                    </span>
+                    <span>
+                      <strong>3. Plan Activation:</strong>{' '}
+                      {savedApplication.plan === 'Founding Partner'
+                        ? 'Razorpay online payment integration is launching soon (₹999 first year; zero payment collected now).'
+                        : 'Free Listing activates at ₹0 once document verification is approved.'}
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold text-[10px] shrink-0 mt-0.5">
+                      PENDING
+                    </span>
+                    <span>
+                      <strong>4. Live Listing:</strong> Hostel appears publicly to students with
+                      verified status.
+                    </span>
+                  </li>
+                </ol>
               </div>
 
               <div className="flex flex-wrap gap-3 pt-1">
-                <a
-                  href={buildWhatsAppApplicationUrl(submittedRecord)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold transition shadow-sm"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  <span>Send Details on WhatsApp Now</span>
-                </a>
+                {onOpenOwnerPortal && (
+                  <button
+                    type="button"
+                    onClick={onOpenOwnerPortal}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white text-xs sm:text-sm font-bold transition shadow-sm"
+                  >
+                    <span>Open Owner Portal (KYC &amp; Setup)</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => setSubmittedRecord(null)}
+                  onClick={() => setShowNewForm(true)}
                   className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 text-xs sm:text-sm font-bold transition"
                 >
                   Submit Another Hostel
@@ -1064,9 +1101,8 @@ export default function ForOwnersView({
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <p className="text-xs text-center text-slate-500">
-                  Abhi koi payment nahi hai — hamari team{' '}
-                  <strong className="text-slate-700">{CONTACT_INFO.phoneDisplay}</strong> se reach
-                  out karke details confirm karegi, fir WhatsApp par UPI scanner bhejegi.
+                  Abhi koi payment nahi kat-egi — Razorpay online payment link jald activate hoga.
+                  Submit karne ke baad aap apna Application Status yahin dekh sakte hain.
                 </p>
               </div>
             </form>

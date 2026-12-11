@@ -2,18 +2,21 @@ import React, { useState } from 'react';
 import {
   Building2,
   Camera,
+  CheckCircle2,
   Edit3,
   FileCheck2,
   FileText,
   Image as ImageIcon,
   Lock,
   Plus,
+  Sparkles,
   Star,
   Trash2,
   Upload,
   Users,
   Zap,
 } from 'lucide-react';
+import { OWNER_OFFER_CONFIG, OWNER_PORTAL_PLANS } from '../config/ownerOfferConfig';
 import {
   ALL_FACILITIES,
   ELECTRICITY_BILLING_MODES,
@@ -51,6 +54,7 @@ const PRESET_PHOTOS = [
 ];
 
 const BLANK_HOSTEL_FORM = {
+  listingPlan: 'Free Listing',
   name: '',
   type: 'Boys',
   state: '',
@@ -204,7 +208,12 @@ export default function OwnerDashboardView({
       pincode: cleanPin,
       address: form.address.trim(),
       mapsUrl: form.mapsUrl.trim(),
-      coords: existing?.coords || { x: 50, y: 48 },
+      coords: {
+        x: existing?.coords?.x ?? 50,
+        y: existing?.coords?.y ?? 48,
+        listingPlan: form.listingPlan || 'Free Listing',
+      },
+      listingPlan: form.listingPlan || 'Free Listing',
       nearbyCollege: form.nearbyCollege.trim(),
       distanceKm: Number(form.distanceKm),
       totalSeats: totalSeatsNum,
@@ -247,13 +256,13 @@ export default function OwnerDashboardView({
         setHostels((prev) =>
           prev.map((h) => (h.id === editingHostelId ? { ...h, ...hostelData } : h))
         );
-        showToast('Hostel listing updated successfully!');
+        showToast('Hostel listing & plan updated successfully!');
       } else {
         setHostels((prev) => [hostelData, ...prev]);
         showToast(
           isOwnerApproved
-            ? 'New Verified Hostel published live!'
-            : 'Hostel saved! Complete Document Verification to publish publicly.'
+            ? `Verified Hostel published live (${hostelData.listingPlan})!`
+            : `Hostel application submitted (${hostelData.listingPlan})! Status: Pending KYC & Admin Verification.`
         );
       }
 
@@ -479,6 +488,99 @@ export default function OwnerDashboardView({
         </button>
       </div>
 
+      {/* Owner Listing & Application Status Tracker */}
+      {(() => {
+        const hasHostel = ownerHostels.length > 0;
+        const hasKycDocs = Boolean(currentUser?.documents?.residencePdfDataUrl);
+        const primaryHostel = ownerHostels[0] || null;
+        const activePlan = primaryHostel?.listingPlan || 'Not selected yet';
+        const isPaidSelected =
+          String(activePlan).includes('Founding') || String(activePlan).includes('Paid');
+        const statusSummary =
+          currentUser.verificationStatus === 'Verified' && hasHostel
+            ? 'Verified & Live Publicly'
+            : currentUser.verificationStatus === 'Temporary Verified' && hasHostel
+            ? 'Temporarily Live (Upload Gov ID PDF for Permanent Badge)'
+            : currentUser.verificationStatus === 'Rejected'
+            ? 'Action Needed — Application Rejected'
+            : hasHostel && hasKycDocs
+            ? 'Application Submitted — Under Admin Review'
+            : hasHostel
+            ? 'Hostel Details Saved — Pending KYC Upload'
+            : 'Setup Incomplete — Add Hostel & KYC Documents';
+
+        return (
+          <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-soft space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Your Listing Application Status
+                </div>
+                <div className="font-display font-extrabold text-slate-900 text-base sm:text-lg mt-0.5">
+                  {statusSummary}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {hasHostel && (
+                  <span
+                    className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                      isPaidSelected
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-slate-100 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    Plan: {activePlan}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
+                <div className="font-bold text-slate-900">1. Hostel &amp; Plan Setup</div>
+                <div className={hasHostel ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-semibold'}>
+                  {hasHostel ? `✓ Saved (${activePlan})` : 'Pending — Add Hostel'}
+                </div>
+              </div>
+              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
+                <div className="font-bold text-slate-900">2. KYC Documents</div>
+                <div className={hasKycDocs ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-semibold'}>
+                  {hasKycDocs ? '✓ Documents Uploaded' : 'Pending — Upload PDFs'}
+                </div>
+              </div>
+              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
+                <div className="font-bold text-slate-900">3. Admin Review</div>
+                <div
+                  className={
+                    isOwnerApproved
+                      ? 'text-emerald-700 font-semibold'
+                      : currentUser.verificationStatus === 'Rejected'
+                      ? 'text-rose-700 font-semibold'
+                      : 'text-sky-700 font-semibold'
+                  }
+                >
+                  {isOwnerApproved
+                    ? `✓ ${currentUser.verificationStatus}`
+                    : currentUser.verificationStatus === 'Rejected'
+                    ? 'Rejected (Check Reason)'
+                    : hasHostel && hasKycDocs
+                    ? 'In Admin Review Queue'
+                    : 'Waiting for Step 1 & 2'}
+                </div>
+              </div>
+              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
+                <div className="font-bold text-slate-900">4. Razorpay Plan Activation</div>
+                <div className="text-slate-600 font-semibold">
+                  {isPaidSelected
+                    ? 'Paid Plan Selected (Razorpay Linking Soon)'
+                    : 'Free Listing (₹0)'}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Navigation Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-4">
         {[
@@ -541,23 +643,53 @@ export default function OwnerDashboardView({
                           className="w-20 h-20 rounded-2xl object-cover shrink-0 border border-slate-100"
                         />
                         <div className="min-w-0">
-                          <span
-                            className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold mb-1 border ${
-                              h.verificationStatus === 'Verified'
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : h.verificationStatus === 'Rejected'
-                                ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                : 'bg-amber-50 text-amber-800 border-amber-200'
-                            }`}
-                          >
-                            {h.verificationStatus}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                            <span
+                              className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                                h.verificationStatus === 'Verified'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : h.verificationStatus === 'Rejected'
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                  : 'bg-amber-50 text-amber-800 border-amber-200'
+                              }`}
+                            >
+                              {h.verificationStatus}
+                            </span>
+                            <span
+                              className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                                String(h.listingPlan || '').includes('Founding') ||
+                                String(h.listingPlan || '').includes('Paid')
+                                  ? 'bg-emerald-600 text-white border-emerald-600'
+                                  : 'bg-slate-100 text-slate-700 border-slate-200'
+                              }`}
+                            >
+                              {h.listingPlan || 'Free Listing'}
+                            </span>
+                          </div>
                           <h3 className="font-bold text-slate-900 text-base truncate">{h.name}</h3>
                           <p className="text-xs text-slate-500">
                             {h.city}
                             {h.pincode ? ` (${h.pincode})` : ''}
                             {h.district ? `, ${h.district}` : ''}, {h.state} •{' '}
                             {formatINR(h.monthlyRent)}/mo
+                          </p>
+                          <p className="text-[11px] font-semibold text-slate-600 mt-1">
+                            Application Status:{' '}
+                            <span
+                              className={
+                                h.verificationStatus === 'Verified'
+                                  ? 'text-emerald-700'
+                                  : h.verificationStatus === 'Rejected'
+                                  ? 'text-rose-700'
+                                  : 'text-amber-700'
+                              }
+                            >
+                              {h.verificationStatus === 'Verified'
+                                ? 'Approved & Live to Students'
+                                : h.verificationStatus === 'Rejected'
+                                ? 'Rejected — Update & Re-submit'
+                                : 'Submitted — Waiting for KYC / Admin Review'}
+                            </span>
                           </p>
                         </div>
                       </div>
@@ -568,6 +700,7 @@ export default function OwnerDashboardView({
                           onClick={() => {
                             setEditingHostelId(h.id);
                             setForm({
+                              listingPlan: h.listingPlan || 'Free Listing',
                               name: h.name,
                               type: h.type,
                               state: h.state,
@@ -697,6 +830,90 @@ export default function OwnerDashboardView({
               Occupied Seats = Total Seats − Available Seats (Auto)
             </span>
           </div>
+
+          {/* Step 1: Clear Free vs Paid Plan Setup */}
+          <fieldset className="space-y-3 bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <legend className="text-xs sm:text-sm font-extrabold text-slate-900">
+                1. Choose Your Listing Plan (Free vs Paid) *
+              </legend>
+              <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-bold tabular-nums">
+                Only {OWNER_OFFER_CONFIG.foundingPartnerSpotsRemaining} of{' '}
+                {OWNER_OFFER_CONFIG.foundingPartnerTotalSpots} Founding Partner spots left
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {OWNER_PORTAL_PLANS.map((planOption) => {
+                const isSelected = (form.listingPlan || 'Free Listing') === planOption.id;
+                const isPaid = planOption.id !== 'Free Listing';
+                return (
+                  <label
+                    key={planOption.id}
+                    className={`cursor-pointer rounded-2xl p-4 border-2 transition flex flex-col justify-between gap-3 ${
+                      isSelected
+                        ? isPaid
+                          ? 'bg-emerald-50/90 border-emerald-600 shadow-sm'
+                          : 'bg-white border-slate-900 shadow-sm'
+                        : 'bg-white border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="radio"
+                            name="hostel-listing-plan"
+                            value={planOption.id}
+                            checked={isSelected}
+                            onChange={(e) =>
+                              setForm((prev) => ({ ...prev, listingPlan: e.target.value }))
+                            }
+                            className="text-emerald-600 focus:ring-emerald-500"
+                          />
+                          <div>
+                            <div className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                              {isPaid && <Sparkles className="w-3.5 h-3.5 text-emerald-600" />}
+                              <span>{planOption.label}</span>
+                            </div>
+                            <div className="text-[11px] text-slate-500">{planOption.subtitle}</div>
+                          </div>
+                        </div>
+                        <span
+                          className={`px-2.5 py-1 rounded-xl text-xs font-extrabold shrink-0 tabular-nums ${
+                            isPaid
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-slate-100 text-slate-800 border border-slate-200'
+                          }`}
+                        >
+                          {planOption.priceLabel}
+                        </span>
+                      </div>
+
+                      {planOption.renewalNote && (
+                        <div className="text-[11px] font-semibold text-emerald-800 bg-white border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                          {planOption.renewalNote}
+                        </div>
+                      )}
+
+                      <ul className="space-y-1.5 text-xs text-slate-700 pt-1">
+                        {planOption.highlights.map((item) => (
+                          <li key={item} className="flex items-start gap-2">
+                            <CheckCircle2
+                              className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                                isPaid ? 'text-emerald-600' : 'text-slate-500'
+                              }`}
+                            />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>

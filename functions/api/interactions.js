@@ -107,10 +107,12 @@ export async function onRequestPost({ request, env }) {
     }
 
     if (type === 'contact-resolve') {
+      const allowed = new Set(['New', 'Owner Application', 'Under Review', 'Approved', 'Resolved']);
+      const nextStatus = allowed.has(body.status) ? body.status : 'Resolved';
       await env.DB.prepare('UPDATE contact_messages SET status = ? WHERE id = ?')
-        .bind('Resolved', body.contactId)
+        .bind(nextStatus, body.contactId)
         .run();
-      return jsonResponse({ ok: true });
+      return jsonResponse({ ok: true, status: nextStatus });
     }
 
     return jsonResponse({ ok: false, error: 'Unsupported interaction type.' }, 400);

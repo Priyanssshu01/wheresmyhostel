@@ -5,8 +5,8 @@
  * Update the values inside OWNER_OFFER_CONFIG below whenever needed:
  *
  * 1. foundingPartnerSpotsRemaining:
- *    Starts at 50. Reduce this number as Founding Partner owners onboard
- *    (e.g. 50 -> 49 -> 48). Controls the "Only X of 50 spots left" counter.
+ *    Starts at 50. Reduce this number only when a Founding Partner owner
+ *    successfully completes onboarding (e.g. 50 -> 49 -> 48).
  *
  * 2. admissionSeasonStartDate & admissionSeasonDurationMonths:
  *    Reference start date (default: '1 June') and duration (default: 5 months)
@@ -14,14 +14,10 @@
  *
  * 3. applicationFormEndpoint:
  *    Paste your free Formspree URL (e.g. 'https://formspree.io/f/your_form_id')
- *    or Google Forms / webhook URL here so owner applications land directly
- *    in your inbox.
+ *    to receive instant Gmail alerts in addition to Cloudflare Admin Portal logs.
  *
- * 4. merchantUpiId (Option 1 — Free Business UPI QR / UPI ID workflow):
- *    Optional: Paste your Business UPI ID (e.g. 'wheresmyhostel@okicici')
- *    so Admin Portal can include a ready ₹999 UPI pay link in WhatsApp replies
- *    after verifying the owner's KYC documents. Keep '' to send your UPI QR image
- *    manually on WhatsApp instead.
+ * 4. razorpayPaymentLinkUrl (Coming Soon):
+ *    Paste your Razorpay Payment Page / Link URL once Razorpay is connected.
  * ============================================================================
  */
 export const OWNER_OFFER_CONFIG = {
@@ -31,27 +27,11 @@ export const OWNER_OFFER_CONFIG = {
   admissionSeasonDurationMonths: 5,
   guaranteeWindowDays: 60,
   applicationFormEndpoint: '',
-  paymentMethod: 'whatsapp-upi',
-  merchantUpiId: '',
-  merchantPayeeName: 'WheresMyHostel',
+  paymentIntegrationStatus: 'razorpay-coming-soon',
+  razorpayPaymentLinkUrl: '',
   foundingPartnerAmountInr: 999,
   standardAmountInr: 5999,
 };
-
-export function buildOwnerUpiPaymentLink(
-  hostelName = '',
-  amountInr = OWNER_OFFER_CONFIG.foundingPartnerAmountInr
-) {
-  const upiId = String(OWNER_OFFER_CONFIG.merchantUpiId || '').trim();
-  if (!upiId) return '';
-  const payee = encodeURIComponent(OWNER_OFFER_CONFIG.merchantPayeeName || 'WheresMyHostel');
-  const note = encodeURIComponent(
-    hostelName
-      ? `WheresMyHostel Founding Partner - ${hostelName}`
-      : 'WheresMyHostel Founding Partner Plan'
-  );
-  return `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${payee}&am=${Number(amountInr) || 999}&cu=INR&tn=${note}`;
-}
 
 export const PAID_PLAN_INCLUSIONS = [
   'Verified badge (Govt ID + PAN verified)',
@@ -59,6 +39,32 @@ export const PAID_PLAN_INCLUSIONS = [
   'Lead dashboard: profile views, student enquiries, student contact details',
   'Analytics: views vs enquiries',
   'Priority placement in search results',
+];
+
+export const OWNER_PORTAL_PLANS = [
+  {
+    id: 'Free Listing',
+    label: 'Free Listing',
+    priceLabel: '₹0',
+    subtitle: 'Basic directory presence at zero cost',
+    highlights: [
+      'Basic hostel listing in student search',
+      'Zero listing fee & zero brokerage',
+      'No lead dashboard, analytics, or priority placement',
+    ],
+  },
+  {
+    id: 'Founding Partner (Paid)',
+    label: 'Paid Plan — Founding Partner Offer',
+    priceLabel: '₹999 / Year 1',
+    renewalNote: 'Standard ₹5,999/year on renewal • First 50 owners only',
+    highlights: [
+      'Verified badge (Govt ID + PAN verified)',
+      'Lead dashboard: views, student enquiries & contact details',
+      'Analytics (views vs enquiries) + Priority search placement',
+      '60-day verified enquiry refund guarantee (Razorpay linking soon)',
+    ],
+  },
 ];
 
 export const OWNER_PAGE_SEO = {
@@ -83,7 +89,7 @@ export function getOwnerFaqs(
     },
     {
       q: 'Is it safe to pay online',
-      a: `Yes—and you do not pay anything on this website right now. Submitting the form below only registers your hostel. Our team reaches out to you directly on WhatsApp (${contactInfo.phoneDisplay}), confirms your hostel & KYC details, and only then sends our official UPI scanner on WhatsApp (${contactInfo.phoneDisplay}) so you can pay with zero gateway charges. For your safety, please only pay via the UPI scanner sent from ${contactInfo.phoneDisplay}. Your payment is also covered by our 60-day enquiry refund guarantee.`,
+      a: 'Yes—and you do not pay anything on this website right now. Submitting your application records your Free or Founding Partner plan preference and gives you an instant Application Status tracker. Direct Razorpay online payment integration is launching soon—once live, all paid plan activations go through secure Razorpay checkout with automatic payment receipts and our 60-day enquiry refund guarantee.',
     },
     {
       q: 'What counts as a lead',
@@ -95,7 +101,7 @@ export function getOwnerFaqs(
     },
     {
       q: 'How do I get the refund',
-      a: `If your listing is complete (with photos, monthly rent, mess details, updated vacant seats, and seats actually available) and receives zero verified student enquiries in the first 60 days from the later of your go-live date or the admission season* start (${admissionSeasonStartDate}; active for ${admissionSeasonDurationMonths} months once admissions start), contact us at ${contactInfo.email} or WhatsApp ${contactInfo.phoneDisplay}. Once we verify the enquiry log for your listing, we refund 100% of your plan payment.`,
+      a: `If your listing is complete (with photos, monthly rent, mess details, updated vacant seats, and seats actually available) and receives zero verified student enquiries in the first 60 days from the later of your go-live date or the admission season* start (${admissionSeasonStartDate}; active for ${admissionSeasonDurationMonths} months once admissions start), contact our support desk at ${contactInfo.email} or ${contactInfo.phoneDisplay}. Once we verify the enquiry log for your listing, we refund 100% of your plan payment.`,
     },
   ];
 }

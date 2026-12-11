@@ -22,6 +22,7 @@ export async function onRequestPost({ request, env }) {
         ON CONFLICT(id) DO UPDATE SET
           name=excluded.name, type=excluded.type, state=excluded.state, district=excluded.district,
           city=excluded.city, pincode=excluded.pincode, address=excluded.address, maps_url=excluded.maps_url,
+          coords_json=excluded.coords_json,
           nearby_college=excluded.nearby_college, distance_km=excluded.distance_km,
           total_seats=excluded.total_seats, available_seats=excluded.available_seats,
           monthly_rent=excluded.monthly_rent, security_deposit=excluded.security_deposit,
@@ -49,7 +50,11 @@ export async function onRequestPost({ request, env }) {
           String(hostel.pincode || '').replace(/\D/g, '').slice(0, 6),
           hostel.address,
           hostel.mapsUrl || '',
-          JSON.stringify(hostel.coords || { x: 50, y: 48 }),
+          JSON.stringify({
+            x: hostel.coords?.x ?? 50,
+            y: hostel.coords?.y ?? 48,
+            listingPlan: hostel.listingPlan || 'Free Listing',
+          }),
           hostel.nearbyCollege,
           Number(hostel.distanceKm) || 0.5,
           Number(hostel.totalSeats) || 0,

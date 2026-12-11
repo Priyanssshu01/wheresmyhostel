@@ -35,6 +35,7 @@ import StudentDashboardView from './views/StudentDashboardView';
 import OwnerDashboardView from './views/OwnerDashboardView';
 import AdminDashboardView from './views/AdminDashboardView';
 import { OWNER_PAGE_SEO } from './config/ownerOfferConfig';
+import { CONTACT_INFO } from './data/mockData';
 
 const HASH_TO_VIEW = {
   '#/': 'home',
@@ -97,7 +98,17 @@ export default function App() {
     }, 4200);
   }, []);
 
-  const [currentUser, setCurrentUser] = useState(() => loadStoredState('currentUser', null));
+  const [currentUser, setCurrentUser] = useState(() => {
+    const stored = loadStoredState('currentUser', null);
+    if (stored?.role === 'admin') {
+      return {
+        ...stored,
+        phone: CONTACT_INFO.phoneDisplay,
+        whatsapp: CONTACT_INFO.phoneDisplay,
+      };
+    }
+    return stored;
+  });
   const [users, setUsers] = useState(() => loadStoredState('users', []));
   const [hostels, setHostels] = useState(() => loadStoredState('hostels', []));
   const [enquiries, setEnquiries] = useState(() => loadStoredState('enquiries', []));

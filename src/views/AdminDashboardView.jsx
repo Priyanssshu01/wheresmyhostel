@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, Lock, MessageCircle, RotateCcw } from 'lucide-react';
+import { Download, Lock, RotateCcw } from 'lucide-react';
 import {
   cloudHostelAction,
   cloudInteractionAction,
@@ -7,8 +7,7 @@ import {
 } from '../services/cloudflareSync';
 import { VerificationBadge } from '../components/common/Badge';
 import EmptyState from '../components/common/EmptyState';
-import { OWNER_OFFER_CONFIG, buildOwnerUpiPaymentLink } from '../config/ownerOfferConfig';
-import { CONTACT_INFO, DPDP_INFO } from '../data/mockData';
+import { DPDP_INFO } from '../data/mockData';
 import { formatINR } from '../utils/formatters';
 
 export default function AdminDashboardView({
@@ -230,22 +229,26 @@ export default function AdminDashboardView({
     showToast('Marked as resolved.');
   };
 
-  const handleResolveContact = async (contactId) => {
+  const handleResolveContact = async (contactId, nextStatus = 'Resolved') => {
     if (isCloudSync) {
       try {
-        await cloudInteractionAction({ type: 'contact-resolve', contactId });
+        await cloudInteractionAction({
+          type: 'contact-resolve',
+          contactId,
+          status: nextStatus,
+        });
       } catch (err) {
-        showToast(err.message || 'Failed to mark message resolved.', 'error');
+        showToast(err.message || 'Failed to update status.', 'error');
         return;
       }
     }
     if (setContactMessages) {
       setContactMessages((prev) =>
-        prev.map((item) => (item.id === contactId ? { ...item, status: 'Resolved' } : item))
+        prev.map((item) => (item.id === contactId ? { ...item, status: nextStatus } : item))
       );
     }
-    logAudit(`Resolved helpdesk / DPDP grievance message (${contactId}).`);
-    showToast('Contact / DPDP grievance marked resolved.');
+    logAudit(`Updated application/message (${contactId}) status to ${nextStatus}.`);
+    showToast(`Marked as ${nextStatus}.`);
   };
 
   return (
@@ -528,6 +531,16 @@ export default function AdminDashboardView({
                     >
                       {h.verificationStatus}
                     </span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                        String(h.listingPlan || '').includes('Founding') ||
+                        String(h.listingPlan || '').includes('Paid')
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-slate-100 text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      {h.listingPlan || 'Free Listing'}
+                    </span>
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Owner: {h.ownerName} • {h.city}
@@ -639,34 +652,9 @@ export default function AdminDashboardView({
               const isDpdp = String(msg.locationInfo || '').includes('[DPDP Grievance]');
               const isOwnerApp =
                 msg.status === 'Owner Application' ||
+                msg.status === 'Under Review' ||
+                msg.status === 'Approved' ||
                 String(msg.message || '').includes('Owner Application');
-              const phoneMatch = String(msg.message || '').match(
-                /Phone\/WhatsApp:\s*([+\d\s-]{8,})/
-              );
-              const rawDigits = phoneMatch ? phoneMatch[1].replace(/\D/g, '') : '';
-              const waPhone =
-                rawDigits.length === 10
-                  ? `91${rawDigits}`
-                  : rawDigits.length >= 11
-                  ? rawDigits
-                  : '';
-              const isFounding = String(msg.message || '').includes('Founding Partner');
-              const upiPayUrl = buildOwnerUpiPaymentLink(
-                msg.locationInfo || msg.name,
-                OWNER_OFFER_CONFIG.foundingPartnerAmountInr
-              );
-              const waText = [
-                `Hello ${msg.name}, thank you for applying on ${CONTACT_INFO.domain} (${msg.locationInfo}).`,
-                `This is our official team message from ${CONTACT_INFO.phoneDisplay}. Please confirm your hostel details and share your Residence Certificate + Govt ID / PAN photo or PDF here.`,
-                isFounding
-                  ? OWNER_OFFER_CONFIG.merchantUpiId
-                    ? `Once details are confirmed, we will send our UPI scanner (or you can pay ₹${OWNER_OFFER_CONFIG.foundingPartnerAmountInr} at ${OWNER_OFFER_CONFIG.merchantUpiId}: ${upiPayUrl}).`
-                    : `Once details are confirmed, we will send our official UPI scanner here on WhatsApp for your ₹${OWNER_OFFER_CONFIG.foundingPartnerAmountInr} Founding Partner payment (0% fee).`
-                  : `Once confirmed, we will activate your Free Listing right away.`,
-              ].join(' ');
-              const waUrl = waPhone
-                ? `https://wa.me/${waPhone}?text=${encodeURIComponent(waText)}`
-                : '';
 
               return (
                 <div
@@ -681,8 +669,16 @@ export default function AdminDashboardView({
                         </span>
                       )}
                       {isOwnerApp && (
-                        <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
-                          Owner Application
+                        <span
+                          className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${
+                            msg.status === 'Approved' || msg.status === 'Resolved'
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                              : msg.status === 'Under Review'
+                              ? 'bg-sky-50 border-sky-200 text-sky-800'
+                              : 'bg-amber-50 border-amber-200 text-amber-800'
+                          }`}
+                        >
+                          {msg.status || 'Owner Application'}
                         </span>
                       )}
                       <span className="text-sm font-bold text-slate-900">{msg.name}</span>
@@ -696,20 +692,27 @@ export default function AdminDashboardView({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {isOwnerApp && waUrl && (
-                      <a
-                        href={waUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+                    {isOwnerApp && msg.status !== 'Approved' && msg.status !== 'Resolved' && (
+                      <button
+                        type="button"
+                        onClick={() => handleResolveContact(msg.id, 'Under Review')}
+                        className="px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 text-xs font-bold transition"
                       >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        <span>WhatsApp KYC / UPI</span>
-                      </a>
+                        Under Review
+                      </button>
+                    )}
+                    {isOwnerApp && msg.status !== 'Approved' && (
+                      <button
+                        type="button"
+                        onClick={() => handleResolveContact(msg.id, 'Approved')}
+                        className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+                      >
+                        Approve
+                      </button>
                     )}
                     <button
                       type="button"
-                      onClick={() => handleResolveContact(msg.id)}
+                      onClick={() => handleResolveContact(msg.id, 'Resolved')}
                       className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-800 hover:text-emerald-700 border border-slate-200 text-xs font-bold transition"
                     >
                       {msg.status === 'Resolved' ? '✓ Resolved' : 'Mark Resolved'}
