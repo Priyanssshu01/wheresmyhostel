@@ -18,6 +18,8 @@ async function hashLocalPassword(password) {
 
 export default function AuthModal({
   initialRole,
+  initialMode = 'login',
+  contextMessage = '',
   users,
   setUsers,
   onSuccess,
@@ -27,7 +29,7 @@ export default function AuthModal({
   onOpenLegal,
 }) {
   const [role, setRole] = useState(initialRole || 'student');
-  const [mode, setMode] = useState('login');
+  const [mode, setMode] = useState(initialRole === 'admin' ? 'login' : initialMode || 'login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -254,6 +256,12 @@ export default function AuthModal({
             </button>
           ))}
         </div>
+
+        {contextMessage && role !== 'admin' && (
+          <div className="p-3.5 rounded-2xl bg-sky-50 border border-sky-200 text-xs text-sky-950 font-medium leading-relaxed">
+            {contextMessage}
+          </div>
+        )}
 
         {role === 'owner' && mode === 'signup' && (
           <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-start gap-2 text-xs text-emerald-900">

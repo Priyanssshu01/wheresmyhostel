@@ -90,7 +90,7 @@ export default function ExploreView({
               onChange={(e) => setSortBy(e.target.value)}
               className="bg-transparent text-xs sm:text-sm text-slate-800 font-semibold focus:outline-none"
             >
-              <option value="featured">Sort: Recommended</option>
+              <option value="featured">Sort: Priority Listings</option>
               <option value="rent-asc">Monthly Rent: Low to High</option>
               <option value="distance-asc">Distance from College: Nearest</option>
               <option value="rating-desc">Highest Student Rating</option>

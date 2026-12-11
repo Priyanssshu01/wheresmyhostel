@@ -167,7 +167,31 @@ export default function HostelDetailsModal({
           </div>
         </div>
 
-        <div className="p-5 sm:p-7 space-y-8">
+        {!currentUser ? (
+          <div className="p-6 sm:p-10 text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto text-emerald-700">
+              <Lock className="w-6 h-6" />
+            </div>
+            <div className="max-w-md mx-auto space-y-1.5">
+              <h3 className="font-display text-lg font-extrabold text-slate-900">
+                Free Student Registration Required
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                Register for free in 20 seconds to inspect all rooms, exact address, Google Maps
+                location, move-in cost breakdown, owner contact &amp; seat availability for{' '}
+                <strong>{hostel.name}</strong>.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onRequireAuth}
+              className="px-6 py-3 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white font-extrabold text-xs sm:text-sm transition shadow-sm"
+            >
+              Register Free / Sign In to Unlock
+            </button>
+          </div>
+        ) : (
+          <div className="p-5 sm:p-7 space-y-8">
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
             <div className="lg:col-span-3 space-y-3">
               <div className="h-64 sm:h-80 rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 relative">
@@ -652,6 +676,7 @@ export default function HostelDetailsModal({
             </div>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

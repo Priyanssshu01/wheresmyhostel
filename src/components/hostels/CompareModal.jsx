@@ -145,7 +145,7 @@ export default function CompareModal({ hostels, onClose, onRemove, onSelectHoste
                         onClick={() => onSelectHostel(h.id)}
                         className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white font-bold text-xs transition"
                       >
-                        Inspect & Book
+                        View Rooms &amp; Details
                       </button>
                     </td>
                   ))}

@@ -161,3 +161,27 @@ export function sanitizeNumericInput(rawValue, allowDecimal = false) {
   const decPart = cleaned.slice(dotIdx + 1).replace(/\./g, '');
   return `${intPart}.${decPart}`;
 }
+
+/**
+ * Determine subscription priority rank (Paid plans first, Free Listing second).
+ */
+export function getSubscriptionPriorityRank(hostel) {
+  const plan = String(hostel?.listingPlan || hostel?.coords?.listingPlan || '').toLowerCase();
+  if (plan.includes('founding') || plan.includes('standard') || plan.includes('paid')) {
+    return 2;
+  }
+  return 1;
+}
+
+/**
+ * Sort verified hostels by owner subscription priority, then rating & recency.
+ */
+export function sortHostelsBySubscriptionPriority(hostels) {
+  return [...(hostels || [])].sort((a, b) => {
+    const rankDiff = getSubscriptionPriorityRank(b) - getSubscriptionPriorityRank(a);
+    if (rankDiff !== 0) return rankDiff;
+    const ratingDiff = (Number(b.rating) || 0) - (Number(a.rating) || 0);
+    if (ratingDiff !== 0) return ratingDiff;
+    return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+  });
+}

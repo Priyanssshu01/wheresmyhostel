@@ -284,6 +284,9 @@ export default function HomeView({
                   type="text"
                   value={searchCollege}
                   onChange={(e) => setSearchCollege(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') onSearchSubmit();
+                  }}
                   placeholder="Enter your college or coaching name"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 placeholder-slate-400 focus:outline-none transition"
                 />
@@ -299,6 +302,9 @@ export default function HomeView({
                   maxLength={6}
                   value={searchPincode}
                   onChange={(e) => setSearchPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') onSearchSubmit();
+                  }}
                   placeholder="e.g. 741235 / 110001"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 text-sm text-slate-900 placeholder-slate-400 focus:outline-none transition tabular-nums"
                 />

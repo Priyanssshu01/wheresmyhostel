@@ -192,7 +192,7 @@ export default function HostelCard({
             onClick={() => onOpenHostel(hostel.id)}
             className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white font-bold text-xs transition shadow-sm"
           >
-            <span>Inspect & Book</span>
+            <span>View Rooms &amp; Details</span>
             <ArrowUpRight className="w-3.5 h-3.5" />
           </button>
         </div>

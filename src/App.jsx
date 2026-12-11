@@ -14,6 +14,7 @@ import {
   purgeLegacyStorage,
   saveStoredState,
 } from './utils/storage';
+import { sortHostelsBySubscriptionPriority } from './utils/formatters';
 
 purgeLegacyStorage();
 
@@ -83,8 +84,11 @@ function getInitialViewFromHash() {
 export default function App() {
   const [activeView, setActiveView] = useState(getInitialViewFromHash);
   const [selectedHostelId, setSelectedHostelId] = useState(null);
+  const [pendingHostelId, setPendingHostelId] = useState(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authInitialRole, setAuthInitialRole] = useState('student');
+  const [authInitialMode, setAuthInitialMode] = useState('login');
+  const [authContextMessage, setAuthContextMessage] = useState('');
   const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
   const [compareModalOpen, setCompareModalOpen] = useState(false);
   const [legalModalOpen, setLegalModalOpen] = useState(false);
@@ -235,7 +239,10 @@ export default function App() {
   }, [isCloudSync, auditLogs]);
 
   const approvedHostels = useMemo(
-    () => hostels.filter((h) => h.verificationStatus === 'Verified'),
+    () =>
+      sortHostelsBySubscriptionPriority(
+        hostels.filter((h) => h.verificationStatus === 'Verified')
+      ),
     [hostels]
   );
 
@@ -304,6 +311,8 @@ export default function App() {
       list = [...list].sort((a, b) => a.distanceKm - b.distanceKm);
     } else if (sortBy === 'rating-desc') {
       list = [...list].sort((a, b) => b.rating - a.rating);
+    } else {
+      list = sortHostelsBySubscriptionPriority(list);
     }
     return list;
   }, [
@@ -666,12 +675,34 @@ export default function App() {
     showToast('All local browser data deleted. Platform reset to a fresh empty state.');
   };
 
+  const openAuthModal = (role = 'student', mode = 'login', contextMsg = '') => {
+    setAuthInitialRole(role);
+    setAuthInitialMode(mode);
+    setAuthContextMessage(contextMsg);
+    setAuthModalOpen(true);
+  };
+
+  const handleOpenHostel = (hostelId) => {
+    if (!currentUser) {
+      const target = hostels.find((h) => h.id === hostelId);
+      setPendingHostelId(hostelId);
+      openAuthModal(
+        'student',
+        'signup',
+        `Free Student Registration: Create an account to view full room details, exact address, owner contact & booking options for "${target?.name || 'this hostel'}".`
+      );
+      showToast('Please register free to view full room & owner details.', 'info');
+      return;
+    }
+    setSelectedHostelId(hostelId);
+  };
+
   const openOwnerSignup = () => {
+    setPendingHostelId(null);
     if (currentUser?.role === 'owner') {
       navigateTo('owner-dashboard');
     } else {
-      setAuthInitialRole('owner');
-      setAuthModalOpen(true);
+      openAuthModal('owner', 'signup');
     }
   };
 
@@ -689,8 +720,8 @@ export default function App() {
         currentUser={currentUser}
         enquiriesCount={studentEnquiriesCount}
         onOpenAuth={(role) => {
-          setAuthInitialRole(role);
-          setAuthModalOpen(true);
+          setPendingHostelId(null);
+          openAuthModal(role, 'login');
         }}
         onLogout={handleLogout}
         quickQuery={quickQuery}
@@ -723,7 +754,7 @@ export default function App() {
               setSearchState(state);
               navigateTo('explore');
             }}
-            onOpenHostel={(id) => setSelectedHostelId(id)}
+            onOpenHostel={handleOpenHostel}
             currentUser={currentUser}
             onToggleFavorite={handleToggleFavorite}
             compareIds={compareIds}
@@ -774,7 +805,7 @@ export default function App() {
             setSortBy={setSortBy}
             exploreMode={exploreMode}
             setExploreMode={setExploreMode}
-            onOpenHostel={(id) => setSelectedHostelId(id)}
+            onOpenHostel={handleOpenHostel}
             currentUser={currentUser}
             onToggleFavorite={handleToggleFavorite}
             compareIds={compareIds}
@@ -796,8 +827,8 @@ export default function App() {
             reviews={reviews}
             showToast={showToast}
             onOpenAuth={() => {
-              setAuthInitialRole('owner');
-              setAuthModalOpen(true);
+              setPendingHostelId(null);
+              openAuthModal('owner', 'login');
             }}
             isCloudSync={isCloudSync}
             onUpdateProfile={handleUpdateProfile}
@@ -814,11 +845,11 @@ export default function App() {
             hostels={approvedHostels}
             enquiries={enquiries}
             onToggleFavorite={handleToggleFavorite}
-            onOpenHostel={(id) => setSelectedHostelId(id)}
+            onOpenHostel={handleOpenHostel}
             onExplore={() => navigateTo('explore')}
             onOpenAuth={() => {
-              setAuthInitialRole('student');
-              setAuthModalOpen(true);
+              setPendingHostelId(null);
+              openAuthModal('student', 'login');
             }}
             compareIds={compareIds}
             onToggleCompare={handleToggleCompare}
@@ -846,8 +877,8 @@ export default function App() {
             setAuditLogs={setAuditLogs}
             showToast={showToast}
             onOpenAuth={() => {
-              setAuthInitialRole('admin');
-              setAuthModalOpen(true);
+              setPendingHostelId(null);
+              openAuthModal('admin', 'login');
             }}
             isCloudSync={isCloudSync}
             onClearAllLocalData={handleClearAllLocalData}
@@ -881,8 +912,13 @@ export default function App() {
           onSubmitEnquiry={handleSubmitEnquiry}
           onSubmitReview={handleSubmitReview}
           onRequireAuth={() => {
-            setAuthInitialRole('student');
-            setAuthModalOpen(true);
+            setPendingHostelId(selectedHostel.id);
+            setSelectedHostelId(null);
+            openAuthModal(
+              'student',
+              'signup',
+              `Free Student Registration: Create an account to view full room details, exact address, owner contact & booking options for "${selectedHostel.name}".`
+            );
           }}
           showToast={showToast}
         />
@@ -895,7 +931,7 @@ export default function App() {
           onRemove={(id) => setCompareIds((prev) => prev.filter((item) => item !== id))}
           onSelectHostel={(id) => {
             setCompareModalOpen(false);
-            setSelectedHostelId(id);
+            handleOpenHostel(id);
           }}
         />
       )}
@@ -903,17 +939,31 @@ export default function App() {
       {authModalOpen && (
         <AuthModal
           initialRole={authInitialRole}
+          initialMode={authInitialMode}
+          contextMessage={authContextMessage}
           users={users}
           setUsers={setUsers}
           onSuccess={(user) => {
             setCurrentUser(user);
             setAuthModalOpen(false);
+            setAuthContextMessage('');
+            if (pendingHostelId) {
+              const targetId = pendingHostelId;
+              setPendingHostelId(null);
+              setSelectedHostelId(targetId);
+              showToast(`Welcome, ${user.name}! Room & hostel details unlocked.`);
+              return;
+            }
             if (user.role === 'owner') navigateTo('owner-dashboard');
             else if (user.role === 'admin') navigateTo('admin-dashboard');
             else navigateTo('student-dashboard');
             showToast(`Welcome, ${user.name}!`);
           }}
-          onClose={() => setAuthModalOpen(false)}
+          onClose={() => {
+            setAuthModalOpen(false);
+            setPendingHostelId(null);
+            setAuthContextMessage('');
+          }}
           showToast={showToast}
           isCloudSync={isCloudSync}
           onOpenLegal={() => setLegalModalOpen(true)}
