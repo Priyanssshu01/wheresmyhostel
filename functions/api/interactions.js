@@ -88,6 +88,7 @@ export async function onRequestPost({ request, env }) {
 
     if (type === 'contact-create') {
       const c = body.contact;
+      const safeStatus = c.status === 'Owner Application' ? 'Owner Application' : 'New';
       await env.DB.prepare(
         'INSERT INTO contact_messages (id, name, email, location_info, message, status, dpdp_consent, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
       )
@@ -97,7 +98,7 @@ export async function onRequestPost({ request, env }) {
           c.email,
           c.locationInfo,
           c.message,
-          'New',
+          safeStatus,
           c.dpdpConsent === false ? 0 : 1,
           c.createdAt
         )

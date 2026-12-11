@@ -68,7 +68,7 @@ export const OWNER_PAGE_SEO = {
   ogTitle: 'For Hostel & PG Owners — Zero-Brokerage Student Enquiries | WheresMyHostel.com',
   ogDescription:
     'Get a Govt ID & PAN verified hostel listing, live vacancy control, views vs enquiries analytics, and a 60-day verified student enquiry refund guarantee.',
-  ogUrl: 'https://priyanssshu01.github.io/wheresmyhostel/#/for-owners',
+  ogUrl: 'https://wheresmyhostel.com/#/for-owners',
 };
 
 export function getOwnerFaqs(

@@ -106,11 +106,16 @@ export default function ForOwnersView({
     foundingPartnerSpotsRemaining,
     foundingPartnerTotalSpots,
     admissionSeasonStartDate,
+    admissionSeasonDurationMonths,
     guaranteeWindowDays,
     applicationFormEndpoint,
   } = OWNER_OFFER_CONFIG;
 
-  const faqs = getOwnerFaqs(admissionSeasonStartDate, CONTACT_INFO);
+  const faqs = getOwnerFaqs(
+    admissionSeasonStartDate,
+    CONTACT_INFO,
+    admissionSeasonDurationMonths
+  );
 
   const [guaranteeOpen, setGuaranteeOpen] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState(0);
@@ -314,9 +319,15 @@ export default function ForOwnersView({
                 ))}
               </ul>
 
-              <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 font-semibold leading-relaxed">
-                {guaranteeWindowDays}-day refund guarantee: no verified student enquiry in the first{' '}
-                {guaranteeWindowDays} days of admission season = 100% full refund.
+              <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 font-semibold leading-relaxed space-y-1">
+                <div>
+                  {guaranteeWindowDays}-day refund guarantee: no verified student enquiry in the
+                  first {guaranteeWindowDays} days of the admission season* = 100% full refund.
+                </div>
+                <div className="text-[11px] font-medium text-emerald-800">
+                  *Admission season is not fixed — valid for {admissionSeasonDurationMonths} months
+                  from when admissions start.
+                </div>
               </div>
             </div>
           </div>
@@ -538,7 +549,8 @@ export default function ForOwnersView({
                 <ArrowRight className="w-4 h-4" />
               </button>
               <p className="text-[11px] text-center text-slate-500">
-                Pehle apply karein — payment verification ke baad hogi
+                Pehle apply karein — {CONTACT_INFO.phoneDisplay} se details confirm hone ke baad
+                WhatsApp par UPI scanner bheja jayega
               </p>
             </div>
           </div>
@@ -605,8 +617,14 @@ export default function ForOwnersView({
             className="font-display text-xl sm:text-3xl font-extrabold text-slate-900 leading-snug max-w-4xl"
           >
             “If you do not receive even one verified student enquiry in the first 60 days of the
-            admission season, we refund your full payment.”
+            admission season*, we refund your full payment.”
           </h2>
+
+          <p className="text-xs sm:text-sm font-semibold text-emerald-950 bg-white/85 border border-emerald-200 rounded-2xl px-4 py-3 max-w-3xl leading-relaxed">
+            *Admission season is not a fixed date — once admissions start in your city or near your
+            college, the admission season stays valid for {admissionSeasonDurationMonths} months
+            (default reference start: {admissionSeasonStartDate}).
+          </p>
 
           <p className="text-sm text-slate-700 max-w-3xl leading-relaxed">
             Simple promise: Aapki risk zero hai. We stand behind genuine student enquiry volume
@@ -639,9 +657,16 @@ export default function ForOwnersView({
                 </h3>
                 <ul className="list-disc pl-5 space-y-2">
                   <li>
-                    <strong>Admission season start date ({admissionSeasonStartDate}):</strong> The{' '}
-                    {guaranteeWindowDays}-day window starts on the later of: the day your listing
-                    goes live, or the admission season start date ({admissionSeasonStartDate}).
+                    <strong>
+                      *Admission season start ({admissionSeasonStartDate}) &amp;{' '}
+                      {admissionSeasonDurationMonths}-month validity:
+                    </strong>{' '}
+                    Because admission dates vary by college and city, the admission season is not
+                    fixed — it stays valid for {admissionSeasonDurationMonths} months from when
+                    admissions begin (editable reference date: {admissionSeasonStartDate}). The{' '}
+                    {guaranteeWindowDays}-day guarantee window starts on the later of: the day your
+                    listing goes live, or the admission season start date (
+                    {admissionSeasonStartDate}).
                   </li>
                   <li>
                     <strong>What a “lead” means:</strong> A “lead” means a real student enquiry
@@ -722,8 +747,9 @@ export default function ForOwnersView({
               Apply for Founding Partner or Free Listing
             </h2>
             <p className="text-xs sm:text-sm text-slate-600">
-              Share your hostel details below. We will call or WhatsApp you personally before
-              verifying documents or taking any paid plan activation.
+              Submit your details below. Our team will reach out to you on WhatsApp / phone from{' '}
+              <strong className="text-slate-900">{CONTACT_INFO.phoneDisplay}</strong> to confirm your
+              details and share our official UPI scanner.
             </p>
           </div>
 
@@ -741,9 +767,42 @@ export default function ForOwnersView({
                     {submittedRecord.sentRemotely
                       ? 'sent to our team.'
                       : 'recorded locally.'}{' '}
-                    We will contact you at <strong>{submittedRecord.phone}</strong>. No payment was
-                    taken on this form.
+                    Our team will reach out to you on <strong>{submittedRecord.phone}</strong>. No
+                    payment was taken on this form.
                   </p>
+                </div>
+              </div>
+
+              <div className="bg-white border border-emerald-200 rounded-xl p-4 space-y-2.5 text-xs text-slate-700">
+                <div className="font-bold text-slate-900">
+                  Next Steps (WhatsApp Verification &amp; UPI Scanner):
+                </div>
+                {submittedRecord.plan === 'Founding Partner' ? (
+                  <ol className="list-decimal pl-4 space-y-1.5">
+                    <li>
+                      Our team will reach out to you from our official number{' '}
+                      <strong className="text-slate-900">{CONTACT_INFO.phoneDisplay}</strong>.
+                    </li>
+                    <li>We will confirm your hostel &amp; KYC details together on WhatsApp.</li>
+                    <li>
+                      After confirmation, we will send our <strong>UPI scanner on WhatsApp</strong>{' '}
+                      from <strong className="text-slate-900">{CONTACT_INFO.phoneDisplay}</strong>{' '}
+                      for your <strong>₹999</strong> payment (0% gateway fee).
+                    </li>
+                  </ol>
+                ) : (
+                  <ol className="list-decimal pl-4 space-y-1.5">
+                    <li>
+                      Our team will reach out to you from{' '}
+                      <strong className="text-slate-900">{CONTACT_INFO.phoneDisplay}</strong> to
+                      confirm your hostel details.
+                    </li>
+                    <li>Your basic Free Listing is activated at ₹0 once verified.</li>
+                  </ol>
+                )}
+                <div className="pt-1 border-t border-slate-100 text-[11px] font-semibold text-emerald-800">
+                  Note: Official messages aur UPI scanner abhi sirf{' '}
+                  <strong>{CONTACT_INFO.phoneDisplay}</strong> se hi aayenge.
                 </div>
               </div>
 
@@ -755,7 +814,7 @@ export default function ForOwnersView({
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold transition shadow-sm"
                 >
                   <MessageCircle className="w-4 h-4" />
-                  <span>Ping Us on WhatsApp Now</span>
+                  <span>Send Details on WhatsApp Now</span>
                 </a>
                 <button
                   type="button"
@@ -1005,8 +1064,9 @@ export default function ForOwnersView({
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <p className="text-xs text-center text-slate-500">
-                  Abhi koi payment nahi hai — form bharne ke baad hum aapse WhatsApp ya call par
-                  baat karenge.
+                  Abhi koi payment nahi hai — hamari team{' '}
+                  <strong className="text-slate-700">{CONTACT_INFO.phoneDisplay}</strong> se reach
+                  out karke details confirm karegi, fir WhatsApp par UPI scanner bhejegi.
                 </p>
               </div>
             </form>

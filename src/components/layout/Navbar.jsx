@@ -64,7 +64,7 @@ export default function Navbar({
           </div>
         </div>
 
-        <nav className="hidden md:flex items-center gap-1.5">
+        <nav className="hidden lg:flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => goTo('home')}
@@ -129,12 +129,12 @@ export default function Navbar({
           )}
         </nav>
 
-        <div className="hidden md:flex items-center gap-3 shrink-0">
+        <div className="hidden lg:flex items-center gap-3 shrink-0">
           {!currentUser ? (
             <button
               type="button"
               onClick={() => onOpenAuth('student')}
-              className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white font-bold text-xs sm:text-sm shadow-sm transition"
+              className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white font-bold text-xs sm:text-sm shadow-sm transition whitespace-nowrap"
             >
               Login / Sign Up
             </button>
@@ -176,7 +176,7 @@ export default function Navbar({
         <button
           type="button"
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          className="md:hidden p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-700"
+          className="lg:hidden p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-700"
           aria-label="Toggle Menu"
         >
           {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -184,7 +184,7 @@ export default function Navbar({
       </div>
 
       {mobileMenuOpen && (
-        <div className="md:hidden bg-white border-b border-slate-200 px-4 pt-2 pb-5 space-y-2 shadow-lg">
+        <div className="lg:hidden bg-white border-b border-slate-200 px-4 pt-2 pb-5 space-y-2 shadow-lg">
           <button
             type="button"
             onClick={() => goTo('home')}
