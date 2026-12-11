@@ -28,6 +28,7 @@ import {
   getMessSummary,
   getOccupancyStats,
 } from '../../utils/formatters';
+import { CONTACT_INFO } from '../../data/mockData';
 import { CategoryBadge } from '../common/Badge';
 
 export default function HostelDetailsModal({
@@ -91,7 +92,7 @@ export default function HostelDetailsModal({
       ownerId: hostel.ownerId,
       studentId: currentUser.id,
       studentName: currentUser.name,
-      studentPhone: studentPhone || currentUser.phone || '+91 7091554650',
+      studentPhone: studentPhone || currentUser.phone || CONTACT_INFO.phoneDisplay,
       sharingPreference: sharingPref,
       visitType,
       moveInDate,

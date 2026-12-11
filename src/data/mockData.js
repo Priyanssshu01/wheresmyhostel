@@ -2,9 +2,9 @@ export const CONTACT_INFO = {
   brandName: 'WheresMyHostel',
   domain: 'wheresmyhostel.com',
   email: 'wheresmyhostel@gmail.com',
-  phoneDisplay: '+91 7091554650',
-  phoneHref: 'tel:+917091554650',
-  whatsappNumber: '917091554650',
+  phoneDisplay: '+91 6291798411',
+  phoneHref: 'tel:+916291798411',
+  whatsappNumber: '916291798411',
 };
 
 export const DPDP_INFO = {
@@ -124,10 +124,10 @@ export const FAQS = [
   },
   {
     q: 'How can I download, correct, or delete my personal data under the DPDP Act?',
-    a: 'Sign in to your Student or Owner Portal and open the DPDP Privacy & Data Rights panel to export your data (JSON), correct profile details, withdraw consent, or permanently erase your account. You can also contact our Grievance Officer at wheresmyhostel@gmail.com or +91 7091554650.',
+    a: `Sign in to your Student or Owner Portal and open the DPDP Privacy & Data Rights panel to export your data (JSON), correct profile details, withdraw consent, or permanently erase your account. You can also contact our Grievance Officer at ${CONTACT_INFO.email} or ${CONTACT_INFO.phoneDisplay}.`,
   },
   {
     q: 'How do I contact WheresMyHostel support?',
-    a: 'Reach our support & Grievance desk directly at wheresmyhostel@gmail.com or call +91 7091554650.',
+    a: `Reach our support & Grievance desk directly at ${CONTACT_INFO.email} or call ${CONTACT_INFO.phoneDisplay}.`,
   },
 ];

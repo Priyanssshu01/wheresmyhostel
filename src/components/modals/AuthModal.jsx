@@ -122,6 +122,7 @@ export default function AuthModal({
           ? {
               ...existingAdmin,
               email: CONTACT_INFO.email,
+              phone: CONTACT_INFO.phoneDisplay,
               passwordHash: ADMIN_PASSKEY_SHA256,
               phoneVerified: true,
               verificationStatus: 'Verified',

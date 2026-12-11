@@ -91,13 +91,18 @@ export async function onRequestPost({ request, env }) {
               adminId,
               'WheresMyHostel Admin',
               expectedEmail,
-              '+91 7091554650',
-              '+91 7091554650',
+              '+91 6291798411',
+              '+91 6291798411',
               hash,
               new Date().toISOString().split('T')[0]
             )
             .run();
           adminRow = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(adminId).first();
+        } else if (adminRow.phone !== '+91 6291798411' || adminRow.whatsapp !== '+91 6291798411') {
+          await env.DB.prepare('UPDATE users SET phone = ?, whatsapp = ? WHERE id = ?')
+            .bind('+91 6291798411', '+91 6291798411', adminRow.id)
+            .run();
+          adminRow = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(adminRow.id).first();
         }
         return jsonResponse({ ok: true, user: mapUserRow(adminRow) });
       }
